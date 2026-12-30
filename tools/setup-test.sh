@@ -55,9 +55,9 @@ wait_for 300 test -d "$steam/Steam.AppBundle/Steam/Contents/MacOS"
 wait_for 300 test -f "$steam/config/config.vdf"
 sleep 10
 picture "1-steam"
-# Until someone signs in, Steam ignores requests to close, so flyOnMac can't
-# close it here.
-pkill -x steam_osx
+# Until someone signs in, Steam ignores every request to close, so flyOnMac can't
+# close it here. Forcing it is fine on a Mac that is only used for this test.
+pkill -KILL -x steam_osx
 steam_closed() { ! pgrep -x steam_osx > /dev/null; }
 wait_for 60 steam_closed
 

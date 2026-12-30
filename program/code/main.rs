@@ -5,7 +5,7 @@ use std::io::{self, IsTerminal, Write};
 use std::process::{self, ExitCode};
 
 use fly_on_mac::{
-    Paths, READY, Result, WAITS, ask_for_approval, check_mac, install, start_game, status,
+    Paths, Result, WAITS, ask_for_approval, check_mac, install, ready_message, start_game, status,
 };
 
 /// The licenses for all the code in this program. They're built in because
@@ -74,9 +74,13 @@ fn use_terminal() -> ExitCode {
         let is_terminal = io::stdin().is_terminal();
         ask_for_approval(changes, is_terminal, &mut io::stdin().lock())
     };
-    match Paths::for_this_mac().and_then(|paths| install(&paths, &WAITS, approve)) {
-        Ok(()) => {
-            println!("\nDone. {READY}");
+    let result = Paths::for_this_mac().and_then(|paths| {
+        install(&paths, &WAITS, approve)?;
+        Ok(ready_message(&paths))
+    });
+    match result {
+        Ok(message) => {
+            println!("\nDone. {message}");
             ExitCode::SUCCESS
         }
         Err(error) => {
@@ -119,7 +123,8 @@ fn install_in_window() -> Result<()> {
         Ok(())
     })?;
 
-    if window::ask("Learn to Fly 3 is ready", READY, "Close", "Play Now") {
+    let text = ready_message(&paths);
+    if window::ask("Learn to Fly 3 is ready", &text, "Close", "Play Now") {
         start_game(&paths)?;
     }
     Ok(())

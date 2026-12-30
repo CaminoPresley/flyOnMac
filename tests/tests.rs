@@ -27,7 +27,7 @@ case "$*" in
 *steam://install/589870)
     touch steam-is-open
     if [ -e on-install ]; then sh ./on-install; fi ;;
-*"--install-into-steam --unattended")
+*"--install-into-steam --unattended -AppleLanguages (en)")
     if [ -e needs-permission ]; then
         rm needs-permission
         echo "Allow your terminal app in Settings > App Management." >> "$7"
@@ -44,8 +44,9 @@ case "$*" in
         # The last character of the first line is cut off.
         printf 'Downloading \302\nBridgeplay 0.7.71 (88) installed into Steam.\n' >> "$5"
     fi ;;
-*--setup-winecx)
+*"--setup-winecx -AppleLanguages (en)")
     [ -e no-graphics ] || echo "Game Porting Toolkit linked from here." >> "$5"
+    [ ! -e new-config ] || mv new-config "Library/Application Support/Steam/config/config.vdf"
     touch Steam.app/Contents/MacOS/notproton.dylib
     echo "WineCX is set up." >> "$5" ;;
 esac
@@ -79,7 +80,10 @@ impl FakeMac {
         fs::create_dir_all(&paths.program_dir).unwrap();
         write(&paths.rosetta, "");
         write_script(&paths.open, FAKE_OPEN);
-        write_script(&paths.pgrep, r#"[ -e "$(dirname "$0")/steam-is-open" ]"#);
+        write_script(
+            &paths.pgrep,
+            r#"cd "$(dirname "$0")"; echo >> checks; [ -e steam-is-open ]"#,
+        );
         write_script(
             &paths.codesign,
             r#"[ ! -e "$(dirname "$0")/broken-signature" ]"#,
@@ -474,15 +478,26 @@ fn on_install(mac: &FakeMac, script: &str) {
     write(&mac.home.join("on-install"), script);
 }
 
-/// A script that saves the game's manifest, as Steam does while it downloads.
+/// Waits until the program has seen what the fake Steam did. It checks whether
+/// Steam is open each time it looks, and the second check starts after the first
+/// look is finished. A fixed time isn't enough on some Macs.
+const UNTIL_SEEN: &str = r#"
+checks() { cat checks 2> /dev/null | wc -l; }
+enough=$(($(checks) + 2))
+while [ "$(checks)" -lt "$enough" ]; do sleep 0.01; done
+"#;
+
+/// A script that saves the game's manifest, as Steam does while it downloads. The
+/// program never sees it half-written.
 fn save_manifest(flags: u32, build_id: &str, done: u32) -> String {
     format!(
         r#"
 cd "$PWD/Library/Application Support/Steam/steamapps"
-cat > appmanifest_589870.acf <<END
+cat > unfinished <<END
 "AppState" {{ "StateFlags" "{flags}" "installdir" "Learn to Fly 3" "buildid" "{build_id}"
 "BytesToDownload" "200" "BytesDownloaded" "{done}" }}
 END
+mv unfinished appmanifest_589870.acf
 cd ../../../..
 "#
     )
@@ -520,7 +535,7 @@ fn asks_steam_to_install_the_game_and_waits() {
     on_install(
         &mac,
         &format!(
-            "({}\nsleep 0.2\n{}\nsleep 0.2\n{}) > /dev/null 2>&1 &",
+            "({}{UNTIL_SEEN}{}{UNTIL_SEEN}{}) > /dev/null 2>&1 &",
             save_manifest(1026, "0", 0),
             save_manifest(1026, "0", 90),
             save_manifest(4, "27766527", 200)
@@ -557,7 +572,8 @@ fn asks_again_once_steam_goes_online() {
         &format!(
             r#"if [ ! -e asked ]; then
     touch asked
-    (sleep 0.1; {online} > "Library/Application Support/Steam/config/loginusers.vdf") > /dev/null 2>&1 &
+    ({UNTIL_SEEN}
+    {online} > "Library/Application Support/Steam/config/loginusers.vdf") > /dev/null 2>&1 &
     exit
 fi
 mkdir -p "Library/Application Support/Steam/steamapps"
@@ -655,6 +671,12 @@ fn bridgeplay_needs_every_part_to_be_set_up() {
     assert!(!bridgeplay_is_set_up(&mac.paths));
     fs::remove_file(mac.home.join("broken-signature")).unwrap();
 
+    // A macOS update can remove Rosetta.
+    fs::remove_file(&mac.paths.rosetta).unwrap();
+    assert!(!bridgeplay_is_set_up(&mac.paths));
+    write(&mac.paths.rosetta, "");
+    assert!(bridgeplay_is_set_up(&mac.paths));
+
     // The config file may still be being written.
     write(
         &mac.steam().join("config/config.vdf"),
@@ -705,6 +727,20 @@ fn bridgeplay_checks_the_tool_this_game_uses() {
         write(&mac.tool_list(), &line);
         assert!(!bridgeplay_is_set_up(&mac.paths), "{line:?}");
     }
+}
+
+#[test]
+fn says_when_the_games_own_tool_is_the_old_default() {
+    let mac = FakeMac::new();
+    mac.set_up_bridgeplay();
+    let old = "bridgeplay-proton-old";
+    // Setup only changes the default.
+    mac.set_tools(&[("0", TOOL), ("589870", old)]);
+    let config = mac.steam().join("config/config.vdf");
+    fs::rename(config, mac.home.join("new-config")).unwrap();
+    mac.set_tools(&[("0", old), ("589870", old)]);
+    assert_eq!(unusable_tool(&mac.paths), None);
+    assert_error(set_up_bridgeplay(&mac.paths), "Turn that off");
 }
 
 #[test]
@@ -851,11 +887,11 @@ fn sets_up_bridgeplay_after_waiting_for_permission() {
     let opened = mac.opened();
     let opened: Vec<_> = opened.lines().collect();
     assert_eq!(opened.len(), 4, "{opened:?}");
-    let install = "Bridgeplay.app --args --install-into-steam --unattended";
+    let install = "Bridgeplay.app --args --install-into-steam --unattended -AppleLanguages (en)";
     assert!(opened[0].ends_with(install));
     assert!(opened[1].ends_with("?Privacy_AppBundles"));
     assert!(opened[2].ends_with(install));
-    assert!(opened[3].ends_with("--setup-winecx"));
+    assert!(opened[3].contains(" --args --setup-winecx "));
 }
 
 #[test]
@@ -1326,6 +1362,7 @@ fn shows_the_status_without_changing_anything() {
         "Steam can go online: no, it's in Offline Mode",
         "Steam acts like a Mac: no",
         "Bridgeplay ready: no, Bridgeplay isn't in the Steam app",
+        "Bridgeplay fully loaded: not known",
         "Graphics settings added: no",
         "Game installed: Learn to Fly 3 isn't installed",
     ] {
@@ -1341,6 +1378,30 @@ fn shows_the_status_without_changing_anything() {
     assert!(after.ends_with("Game installed: yes, build 27766527"));
     assert_eq!(mac.opened(), "");
     assert!(!mac.paths.program_dir.join(".lock").exists());
+}
+
+#[test]
+fn mentions_when_bridgeplay_did_not_fully_load() {
+    let mac = FakeMac::new();
+    let problem = "didn't fully load";
+    assert!(!ready_message(&mac.paths).contains(problem));
+    for (mode, signatures, hooks, is_fine) in [
+        ("active", 20, 31, true),
+        ("active", 19, 31, false),
+        ("active", 20, 30, false),
+        ("passive", 20, 31, false),
+    ] {
+        write(
+            &mac.paths.bridgeplay_data.join("health.json"),
+            &format!(
+                r#"{{"mode":"{mode}","signatures_resolved":{signatures},"signatures_required":20,
+                "hooks_installed":{hooks},"hooks_total":31}}"#
+            ),
+        );
+        assert_eq!(!ready_message(&mac.paths).contains(problem), is_fine);
+        let loaded = status(&mac.paths).contains("Bridgeplay fully loaded: yes");
+        assert_eq!(loaded, is_fine);
+    }
 }
 
 #[test]

@@ -71,7 +71,7 @@ impl Paths {
             apple_silicon,
             macos: macos.trim().to_owned(),
             steam_dir: support.join("Steam"),
-            steam_app: "/Applications/Steam.app".into(),
+            steam_app: steam_app(),
             bridgeplay_data: support.join("bridgeplay"),
             program_dir,
             open: "/usr/bin/open".into(),
@@ -120,6 +120,20 @@ impl Paths {
             println!();
         }
     }
+}
+
+/// The copy of Steam that Bridgeplay changes. The user can choose another one in
+/// Bridgeplay's window.
+fn steam_app() -> PathBuf {
+    run(Command::new("/usr/bin/defaults").args([
+        "read",
+        "com.bridgeplay.Bridgeplay",
+        "steamAppPath",
+    ]))
+    .map(|path| PathBuf::from(path.trim_end()))
+    .ok()
+    .filter(|path| path.is_dir())
+    .unwrap_or_else(|| "/Applications/Steam.app".into())
 }
 
 /// Chooses where this program saves files. In the project, that's the program
@@ -209,11 +223,7 @@ pub fn install(
         );
     }
     if let Some(tool) = unusable_tool(paths) {
-        return Err(format!(
-            "Steam is set to run Learn to Fly 3 with \"{tool}\", which isn't ready to use. \
-             Turn that off in the game's Properties in Steam, quit Steam, then run \
-             this again."
-        ));
+        return Err(tool_error(&tool));
     }
 
     let windows_setting = forces_windows(paths)?;
@@ -391,8 +401,18 @@ Type y and press Return to continue: "
 }
 
 /// What to tell the user when everything is ready.
-pub const READY: &str = "To play, open Steam and press Play on Learn to Fly 3. \
-                         The first start can take a few minutes.";
+pub fn ready_message(paths: &Paths) -> String {
+    let mut message = "To play, open Steam and press Play on Learn to Fly 3. \
+                       The first start can take a few minutes."
+        .to_owned();
+    if !fully_loaded(paths) {
+        message += "\n\nBridgeplay didn't fully load the last time Steam opened, which can \
+                    happen after a Steam update. If the game doesn't start, quit Steam and open \
+                    it again. If that doesn't help, open Bridgeplay, choose Check for Updates, \
+                    then follow its Status page.";
+    }
+    message
+}
 
 /// Describes what's set up and what isn't, without changing anything or asking
 /// Steam to do anything.
@@ -421,6 +441,17 @@ pub fn status(paths: &Paths) -> String {
         (
             "Bridgeplay ready",
             bridgeplay_problem(paths).map_or("yes".into(), |problem| format!("no, {problem}")),
+        ),
+        (
+            "Bridgeplay fully loaded",
+            if paths.bridgeplay_data.join("health.json").exists() {
+                yes_or(
+                    fully_loaded(paths),
+                    "no, not the last time Steam opened. A Steam update can cause this",
+                )
+            } else {
+                "not known until Steam opens with it".into()
+            },
         ),
         (
             "Graphics settings added",

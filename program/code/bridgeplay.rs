@@ -47,12 +47,37 @@ pub fn bridgeplay_is_set_up(paths: &Paths) -> bool {
 /// Checks that Steam loads Bridgeplay, that Steam's signature is valid, and
 /// that the tool this game will use is ready. Returns the first problem.
 pub fn bridgeplay_problem(paths: &Paths) -> Option<String> {
-    steam_problem(paths).or_else(|| {
-        match chosen_tool(paths, GAME_ID).or_else(|| chosen_tool(paths, "0")) {
-            Some(tool) => tool_problem(paths, &tool),
-            None => Some("Steam has no default compatibility tool".into()),
-        }
-    })
+    steam_problem(paths)
+        .or_else(|| rosetta_problem(paths))
+        .or_else(
+            || match chosen_tool(paths, GAME_ID).or_else(|| chosen_tool(paths, "0")) {
+                Some(tool) => tool_problem(paths, &tool),
+                None => Some("Steam has no default compatibility tool".into()),
+            },
+        )
+}
+
+/// Whether Bridgeplay fully loaded the last time Steam opened. After a Steam
+/// update, everything can be in place, but Bridgeplay may not know that version of
+/// Steam yet. Bridgeplay writes this file each time. Without it, we can't tell.
+pub fn fully_loaded(paths: &Paths) -> bool {
+    let file = paths.bridgeplay_data.join("health.json");
+    let read = |name: &str| {
+        run(Command::new("/usr/bin/plutil")
+            .args(["-extract", name, "raw"])
+            .arg(&file))
+        .ok()
+    };
+    let number = |name: &str| read(name)?.trim().parse::<u32>().ok();
+    let some_missing = |loaded: &str, all: &str| matches!((number(loaded), number(all)), (Some(loaded), Some(all)) if loaded < all);
+    read("mode").is_none_or(|mode| mode.trim() == "active")
+        && !some_missing("signatures_resolved", "signatures_required")
+        && !some_missing("hooks_installed", "hooks_total")
+}
+
+/// A macOS update can remove Rosetta, which Bridgeplay's Wine needs.
+fn rosetta_problem(paths: &Paths) -> Option<String> {
+    (!paths.rosetta.exists()).then(|| "Apple's Rosetta isn't installed".into())
 }
 
 fn steam_problem(paths: &Paths) -> Option<String> {
@@ -82,6 +107,14 @@ pub fn unusable_tool(paths: &Paths) -> Option<String> {
     let tool = chosen_tool(paths, GAME_ID)?;
     let is_default = chosen_tool(paths, "0").as_ref() == Some(&tool);
     (!is_default && tool_problem(paths, &tool).is_some()).then_some(tool)
+}
+
+pub fn tool_error(tool: &str) -> String {
+    format!(
+        "Steam is set to run Learn to Fly 3 with \"{tool}\", which isn't ready to use. \
+         Turn that off in the game's Properties in Steam, quit Steam, then run \
+         this again."
+    )
 }
 
 /// Checks that Bridgeplay has the tool, and that its copy of Wine is there and
@@ -189,6 +222,10 @@ fn missing_settings(paths: &Paths) -> Result<Vec<(&'static str, &'static str, &'
     for path in [game_settings(paths), every_game] {
         let text = read_file(&path)?.unwrap_or_default();
         for (name, value) in text.lines().filter_map(|line| line.trim().split_once('=')) {
+            // Bridgeplay ignores a value with quotes.
+            if value.contains(['"', '\'']) {
+                continue;
+            }
             let name = match (name, value) {
                 ("RETINA" | "BRIDGEPLAY_RETINA", "0" | "1") => "RETINA",
                 ("RETINA", _) => continue,
@@ -449,6 +486,10 @@ pub fn set_up_bridgeplay(paths: &Paths) -> Result<()> {
             paths.bridgeplay_data.join("gptk").display()
         ));
     }
+    // Setup can change the default tool, but not one chosen for this game.
+    if let Some(tool) = unusable_tool(paths) {
+        return Err(tool_error(&tool));
+    }
     if let Some(problem) = bridgeplay_problem(paths) {
         return Err(format!(
             "Bridgeplay finished, but it still isn't ready: {problem}. Run this again to retry."
@@ -532,6 +573,8 @@ fn run_bridgeplay(paths: &Paths, command: &[&str], finished: &str) -> Result<Str
         .arg(paths.bridgeplay_app())
         .arg("--args")
         .args(command)
+        // Newer versions translate one of the messages that we look for.
+        .args(["-AppleLanguages", "(en)"])
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|error| format!("Could not open Bridgeplay: {error}"))?;

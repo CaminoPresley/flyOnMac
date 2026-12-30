@@ -33,13 +33,14 @@ unzip it if needed, and open it. If macOS blocks it and you trust it, click
 /bin/bash -c "$(curl -fsSL https://github.com/CaminoPresley/flyOnMac/releases/latest/download/install.sh)"
 ```
 
-Both ask before changing anything. If the settings page opens, turn on
+Both ask before setting anything up. If the settings page opens, turn on
 **Bridgeplay** under **App Management**. When Steam asks where to install the
 game, press **Install**. flyOnMac waits for the download, then says when the game
 is ready.
 
 If a Steam update breaks the game, use either option again. Keep the
-`~/flyOnMac` folder, because the game needs it.
+`~/flyOnMac` folder, because the game needs it. If you set up justOnMac first, keep
+`~/justOnMac` too, because both games use the graphics files in it.
 
 ### If you already use justOnMac
 
@@ -64,6 +65,9 @@ If you installed by clicking, run the program inside the app instead, such as
 - **The game isn't in your library:** press **Play Game** on its
   [store page](https://store.steampowered.com/app/589870/Learn_to_Fly_3/) while
   you're signed in.
+- **`--check` says Bridgeplay didn't fully load:** quit Steam and open it again. If it
+  still says so after a Steam update, open Bridgeplay, choose **Check for
+  Updates**, then follow its Status page.
 - **The game opens but is blank, looks wrong or crashes:** first run setup again if
   `--check` says the graphics settings aren't added. The game normally uses Vulkan. In
   Steam, open the game's **Properties** and add one of these to its launch

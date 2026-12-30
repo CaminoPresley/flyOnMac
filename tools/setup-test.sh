@@ -72,6 +72,19 @@ for database in "/Library/Application Support/com.apple.TCC/TCC.db" "$support/co
         VALUES ('kTCCServiceSystemPolicyAppBundles', 'com.bridgeplay.Bridgeplay',
                 0, 2, 4, 1, 'UNUSED', 0);"
 done
+# These Macs allow the changes even without that permission, so lock a folder until
+# setup asks for it. Bridgeplay gives the same message for both.
+locked="/Applications/Steam.app/Contents/MacOS"
+chflags uchg "$locked"
+# Setup asks Bridgeplay for English messages, whatever language it's set to.
+defaults write com.bridgeplay.Bridgeplay AppleLanguages -array it
+allow_when_asked() {
+    if [ -e "$work/asked" ] && [ ! -e "$work/allowed" ]; then
+        picture "permission"
+        chflags nouchg "$locked"
+        touch "$work/allowed"
+    fi
+}
 
 echo "== Before setup"
 mkdir -p "$HOME/flyOnMac"
@@ -91,15 +104,17 @@ expect {
     eof { exit 2 }
 }
 expect {
+    "macOS needs your permission" { exec touch [lindex $argv 2]; exp_continue }
     "Installing Learn to Fly 3..." { exec touch [lindex $argv 1]; exp_continue }
     eof {}
     timeout { exit 3 }
 }
 exit [lindex [wait] 3]
 EXPECT
-expect "$work/setup.exp" "$fly" "$work/wants-game" > "$results/setup.txt" 2>&1 &
+expect "$work/setup.exp" "$fly" "$work/wants-game" "$work/asked" > "$results/setup.txt" 2>&1 &
 setup=$!
 until [ -e "$work/wants-game" ]; do
+    allow_when_asked
     if ! kill -0 "$setup" 2> /dev/null; then
         echo "Setup stopped early." >&2
         cat "$results/setup.txt"
@@ -112,6 +127,14 @@ until [ -e "$work/wants-game" ]; do
     fi
     sleep 1
 done
+if [ ! -e "$work/allowed" ]; then
+    echo "Setup never asked for permission to change Steam." >&2
+    exit 1
+fi
+if grep -q "Controllo di Steam" "$results/setup.txt"; then
+    echo "Bridgeplay's messages weren't in English." >&2
+    exit 1
+fi
 wait_for 120 pgrep -x steam_osx
 sleep 45
 picture "2-steam-with-bridgeplay"
@@ -147,6 +170,7 @@ cat "$results/setup.txt"
 echo "== After setup"
 "$fly" --check | tee "$results/after.txt"
 grep -qx "Bridgeplay ready: yes" "$results/after.txt"
+grep -qx "Bridgeplay fully loaded: yes" "$results/after.txt"
 grep -qx "Graphics settings added: yes" "$results/after.txt"
 grep -qx "Game installed: yes, build 1" "$results/after.txt"
 grep -qx "RETINA=1" "$support/bridgeplay/gamefixes/589870.conf"

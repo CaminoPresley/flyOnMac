@@ -400,7 +400,7 @@ pub fn status(paths: &Paths) -> String {
         ),
         (
             "Bridgeplay ready",
-            yes_or(bridgeplay_is_set_up(paths), "no, it needs setting up"),
+            bridgeplay_problem(paths).map_or("yes".into(), |problem| format!("no, {problem}")),
         ),
         (
             "Game installed",

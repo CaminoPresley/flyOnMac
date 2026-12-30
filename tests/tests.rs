@@ -824,7 +824,7 @@ fn checks_that_bridgeplay_really_finished() {
     // It says it worked, but the rest of its setup is missing.
     let mac = FakeMac::new();
     fs::create_dir_all(mac.dylib().parent().unwrap()).unwrap();
-    assert_error(set_up_bridgeplay(&mac.paths), "still missing");
+    assert_error(set_up_bridgeplay(&mac.paths), "isn't set to load Bridgeplay");
 
     // It isn't using Apple's graphics.
     let mac = FakeMac::new();
@@ -1193,7 +1193,7 @@ fn shows_the_status_without_changing_anything() {
         "Steam installed: no",
         "Steam can go online: no, it's in Offline Mode",
         "Steam acts like a Mac: no",
-        "Bridgeplay ready: no",
+        "Bridgeplay ready: no, Bridgeplay isn't in the Steam app",
         "Game installed: Learn to Fly 3 isn't installed",
     ] {
         assert!(before.contains(expected), "{before}");

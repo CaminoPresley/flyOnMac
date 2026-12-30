@@ -76,7 +76,7 @@ cp run/flyOnMac "$HOME/flyOnMac/"
 fly="$HOME/flyOnMac/flyOnMac"
 chmod +x "$fly"
 "$fly" --check | tee "$results/before.txt"
-grep -qx "Bridgeplay ready: no, it needs setting up" "$results/before.txt"
+grep -q "^Bridgeplay ready: no, " "$results/before.txt"
 
 echo "== Running setup"
 # Setup only accepts approval from a real terminal, so expect provides one.
@@ -100,6 +100,11 @@ until [ -e "$work/wants-game" ]; do
     if ! kill -0 "$setup" 2> /dev/null; then
         echo "Setup stopped early." >&2
         cat "$results/setup.txt"
+        "$fly" --check || true
+        grep -A 12 CompatToolMapping "$steam/config/config.vdf" || true
+        codesign --verify --verbose=2 /Applications/Steam.app || true
+        head "$steam/compatibilitytools.d/"*/build || true
+        ls -l "$support/bridgeplay/runners/"*/CrossOver/lib{,/external,/notproton-backends,/wine/*-unix/wine} || true
         picture "gave-up"
         exit 1
     fi

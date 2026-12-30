@@ -40,30 +40,40 @@ const TOOL_PREFIX: &str = "bridgeplay-proton-";
 
 // ---- Checking what's set up ----
 
-/// Checks that Steam loads Bridgeplay, that Steam's signature is valid, and
-/// that the tool this game will use is ready.
 pub fn bridgeplay_is_set_up(paths: &Paths) -> bool {
-    steam_loads_bridgeplay(paths)
-        && chosen_tool(paths, GAME_ID)
-            .or_else(|| chosen_tool(paths, "0"))
-            .is_some_and(|tool| tool_is_ready(paths, &tool))
+    bridgeplay_problem(paths).is_none()
 }
 
-fn steam_loads_bridgeplay(paths: &Paths) -> bool {
+/// Checks that Steam loads Bridgeplay, that Steam's signature is valid, and
+/// that the tool this game will use is ready. Returns the first problem.
+pub fn bridgeplay_problem(paths: &Paths) -> Option<String> {
+    steam_problem(paths).or_else(|| {
+        match chosen_tool(paths, GAME_ID).or_else(|| chosen_tool(paths, "0")) {
+            Some(tool) => tool_problem(paths, &tool),
+            None => Some("Steam has no default compatibility tool".into()),
+        }
+    })
+}
+
+fn steam_problem(paths: &Paths) -> Option<String> {
     let contents = paths.steam_app.join("Contents");
     let dylib = contents.join("MacOS/notproton.dylib");
+    if !dylib.is_file() {
+        return Some("Bridgeplay isn't in the Steam app".into());
+    }
     let loaded = run(Command::new("/usr/bin/plutil")
         .args(["-extract", "LSEnvironment.DYLD_INSERT_LIBRARIES", "raw"])
         .arg(contents.join("Info.plist")));
+    if !loaded.is_ok_and(|loaded| Path::new(loaded.trim_end()) == dylib) {
+        return Some("Steam isn't set to load Bridgeplay".into());
+    }
     // Bridgeplay signs Steam last. If that was interrupted, everything else
     // can look right, but Steam may not open.
-    let signature = run(Command::new(&paths.codesign)
+    run(Command::new(&paths.codesign)
         .arg("--verify")
-        .arg(&paths.steam_app));
-
-    dylib.is_file()
-        && loaded.is_ok_and(|loaded| Path::new(loaded.trim_end()) == dylib)
-        && signature.is_ok()
+        .arg(&paths.steam_app))
+    .err()
+    .map(|error| format!("Steam's signature isn't valid: {error}"))
 }
 
 /// The tool chosen for this game, if it isn't the default and can't be used.
@@ -71,15 +81,17 @@ fn steam_loads_bridgeplay(paths: &Paths) -> bool {
 pub fn unusable_tool(paths: &Paths) -> Option<String> {
     let tool = chosen_tool(paths, GAME_ID)?;
     let is_default = chosen_tool(paths, "0").as_ref() == Some(&tool);
-    (!is_default && !tool_is_ready(paths, &tool)).then_some(tool)
+    (!is_default && tool_problem(paths, &tool).is_some()).then_some(tool)
 }
 
 /// Checks that the tool is in Steam, and that its copy of Wine is there and can
 /// reach Apple's graphics. These checks follow links, so they fail if the
 /// graphics have moved.
-fn tool_is_ready(paths: &Paths, tool: &str) -> bool {
+fn tool_problem(paths: &Paths, tool: &str) -> Option<String> {
     if !tool.starts_with(TOOL_PREFIX) {
-        return false;
+        return Some(format!(
+            "the compatibility tool \"{tool}\" isn't Bridgeplay's"
+        ));
     }
     let steam_tool = paths.steam_dir.join("compatibilitytools.d").join(tool);
     // Says which copy of Wine the tool uses. It doesn't always match the
@@ -88,7 +100,7 @@ fn tool_is_ready(paths: &Paths, tool: &str) -> bool {
     let build = build.lines().next().unwrap_or_default().trim();
     let is_name = |c: char| c.is_ascii_alphanumeric() || ".-".contains(c);
     if build.is_empty() || !build.chars().all(is_name) {
-        return false;
+        return Some(format!("\"{tool}\" doesn't say which Wine it uses"));
     }
     let wine = paths
         .bridgeplay_data
@@ -97,12 +109,19 @@ fn tool_is_ready(paths: &Paths, tool: &str) -> bool {
         "wine/x86_64-unix/wine",
         "wine/aarch64-unix/wine.app/Contents/MacOS/wine",
     ];
-    steam_tool.join("run").is_file()
-        && programs.iter().any(|program| wine.join(program).is_file())
-        && wine.join("notproton-backends/d3dmetal.enabled").is_file()
-        && wine.join("external/D3DMetal.framework").is_dir()
-        && wine.join("external/libd3dshared.dylib").is_file()
-        && wine.join("wine/x86_64-windows/d3d11.dll").is_file()
+    if !programs.iter().any(|program| wine.join(program).is_file()) {
+        return Some(format!("Wine is missing from {}", wine.display()));
+    }
+    let missing = [
+        steam_tool.join("run"),
+        wine.join("notproton-backends/d3dmetal.enabled"),
+        wine.join("external/D3DMetal.framework"),
+        wine.join("external/libd3dshared.dylib"),
+        wine.join("wine/x86_64-windows/d3d11.dll"),
+    ]
+    .into_iter()
+    .find(|path| !path.exists());
+    missing.map(|path| format!("{} is missing", path.display()))
 }
 
 // ---- Downloading ----
@@ -327,10 +346,10 @@ pub fn set_up_bridgeplay(paths: &Paths) -> Result<()> {
             paths.bridgeplay_data.join("gptk").display()
         ));
     }
-    if !bridgeplay_is_set_up(paths) {
-        return Err("Bridgeplay finished, but something is still missing. \
-                    Run this again to retry."
-            .into());
+    if let Some(problem) = bridgeplay_problem(paths) {
+        return Err(format!(
+            "Bridgeplay finished, but it still isn't ready: {problem}. Run this again to retry."
+        ));
     }
     Ok(())
 }

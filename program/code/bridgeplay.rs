@@ -89,6 +89,10 @@ fn tool_problem(paths: &Paths, tool: &str) -> Option<String> {
     let Some((build, flavor)) = listed_tool(paths, tool) else {
         return Some(format!("Bridgeplay doesn't have the tool \"{tool}\""));
     };
+    let script = paths.steam_dir.join("compatibilitytools.d").join(tool);
+    if !script.join("run").is_file() {
+        return Some(format!("\"{tool}\" is missing from Steam"));
+    }
     let wine = paths
         .bridgeplay_data
         .join(format!("runners/crossover-{build}/CrossOver"));
@@ -119,9 +123,9 @@ fn is_program(path: &Path) -> bool {
 }
 
 /// Which copy of Wine a tool uses, and its kind, from Bridgeplay's list of its
-/// tools. The copy doesn't always match the tool's name. Each time Steam opens,
-/// Bridgeplay adds the listed tools to Steam's own folder, so after the first
-/// setup they aren't there yet. It skips lines that aren't complete.
+/// tools. The copy doesn't always match the tool's name. Steam's own folder can't
+/// say, because Bridgeplay only finishes adding a new tool there when Steam opens.
+/// Like Bridgeplay, this skips lines that aren't complete.
 fn listed_tool(paths: &Paths, tool: &str) -> Option<(String, String)> {
     let list = fs::read_to_string(paths.bridgeplay_data.join("tools")).ok()?;
     let is_name = |text: &str| {
@@ -129,6 +133,8 @@ fn listed_tool(paths: &Paths, tool: &str) -> Option<(String, String)> {
         !text.is_empty() && text.chars().all(allowed)
     };
     list.lines().find_map(|line| {
+        // Newer versions mark tools that they never choose by themselves.
+        let line = line.strip_suffix("\topt-in").unwrap_or(line);
         let parts: Vec<_> = line.split('\t').collect();
         let [name, build, flavor @ ("fex" | "rosetta"), title] = parts[..] else {
             return None;
@@ -417,15 +423,24 @@ fn add_to_steam(paths: &Paths) -> Result<()> {
             Ok(_) => return Ok(()),
             Err(error) => error,
         };
-        // Bridgeplay updates itself, and newer versions can only do this in
+        // Bridgeplay can update itself, and newer versions may only do this in
         // their own window.
-        if error.contains("Status page") || error.contains("Installation is blocked") {
+        if error.contains("Status page") {
             return Err(format!(
-                "A newer Bridgeplay is on this Mac, and it only changes Steam from its own \
-                 window. Open Bridgeplay, follow its Status page until Steam is ready, quit \
-                 Steam, then run this again. If you can't find Bridgeplay, it's here: {}",
+                "Bridgeplay has updated itself, and now only changes Steam from its own \
+                 window. Open {}, follow its Status page until Steam is ready, quit Steam, \
+                 then run this again.",
                 paths.bridgeplay_app().display()
             ));
+        }
+        // An older version won't replace what a newer one added.
+        if error.contains("Installation is blocked") {
+            return Err(
+                "Steam was set up by a newer copy of Bridgeplay than this one. Open \
+                        that copy, which may be in your Applications folder, follow its \
+                        Status page until Steam is ready, quit Steam, then run this again."
+                    .into(),
+            );
         }
         if !error.contains("App Management") {
             return Err(error);

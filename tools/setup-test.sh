@@ -144,7 +144,11 @@ tool="$(ls -d "$steam/compatibilitytools.d/bridgeplay-proton-"* | head -n 1)"
 data="$steam/steamapps/compatdata/589870"
 mkdir -p "$data"
 cd "$game"
-env STEAM_COMPAT_DATA_PATH="$data" STEAM_COMPAT_CLIENT_INSTALL_PATH="$steam" \
+# Steam sets these when it starts a game. The client's folder is the one that has
+# steamclient.dylib in it.
+client="$steam/Steam.AppBundle/Steam/Contents/MacOS"
+test -f "$client/steamclient.dylib"
+env STEAM_COMPAT_DATA_PATH="$data" STEAM_COMPAT_CLIENT_INSTALL_PATH="$client" \
     STEAM_COMPAT_INSTALL_PATH="$game" STEAM_COMPAT_APP_ID=589870 \
     SteamAppId=589870 SteamGameId=589870 \
     "$tool/run" waitforexitandrun "$game/Learn to Fly 3.exe" --graphics vulkan --no-gui test.swf \
@@ -154,8 +158,8 @@ logged() {
     grep -rqs "$1" "$results/game.txt" "$data" "$support/bridgeplay" --include=*.log --include=*.txt
 }
 status=0
-wait_for 300 logged "Using graphics API vulkan" || status=1
-wait_for 60 logged "Loaded SWF version" || status=1
+wait_for 180 logged "Using graphics API vulkan" || status=1
+[ "$status" = 1 ] || wait_for 60 logged "Loaded SWF version" || status=1
 # It has to keep running, not crash as soon as it draws.
 sleep 15
 picture "3-game"

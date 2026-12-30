@@ -204,10 +204,11 @@ wait_for 180 logged "Using graphics API vulkan" || status=1
 sleep 15
 picture "3-game"
 # The logs look the same when the window is blank, so check what it shows. Wine
-# opens it in the top left corner. A blank window's difference is about 50.
+# opens it in the top left corner. A correct picture is about 5, because RETINA
+# changes its edges a little, and a blank window is about 50.
 difference="$(swift "$project/tools/compare.swift" "$results/3-game.png" "$work/expected.png" 4 63)"
 echo "Difference from the expected picture: $difference"
-if [ "$difference" -gt 5 ]; then
+if [ "$difference" -gt 15 ]; then
     echo "The stand-in isn't drawn correctly." >&2
     status=1
 fi

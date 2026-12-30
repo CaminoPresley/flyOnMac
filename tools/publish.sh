@@ -8,28 +8,11 @@ if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
     exit 1
 fi
 
-# Prints the vX.X.X tags it's given. Finding none isn't an error.
-versions() {
-    grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true
-}
-
-if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-    tag="$GITHUB_REF_NAME"
-elif [ -n "$(git tag --points-at HEAD | versions)" ]; then
-    echo "This commit already has a version, so there's nothing to publish."
+# The build job chose this version and built it into the program.
+tag="$VERSION"
+if [ "$GITHUB_REF_TYPE" != "tag" ] && git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+    echo "$tag is already published, so there's nothing to do."
     exit 0
-else
-    latest="$(git tag --sort=version:refname | versions | tail -n 1)"
-    tag="$(sed -n 's/^version = "\(.*\)"$/v\1/p' program/Cargo.toml)"
-    if [ -n "$latest" ]; then
-        # Add one to the last number, unless Cargo.toml has a higher version.
-        next="${latest%.*}.$((${latest##*.} + 1))"
-        tag="$(printf '%s\n' "$tag" "$next" | sort -V | tail -n 1)"
-    fi
-    if [ "$(versions <<< "$tag")" != "$tag" ] || [ -z "$tag" ]; then
-        echo "The version in program/Cargo.toml isn't in the form X.X.X." >&2
-        exit 1
-    fi
 fi
 
 # Put this version's notes above GitHub's list of changes, if there are any.

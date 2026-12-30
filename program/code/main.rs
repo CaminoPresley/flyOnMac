@@ -12,6 +12,13 @@ use fly_on_mac::{
 /// they have to come with every copy. Created by tools/licenses.sh.
 const LICENSES: &[u8] = include_bytes!("../licenses.html");
 
+/// The release's version, which tools/version.sh chooses. Builds outside GitHub
+/// Actions use the one in Cargo.toml.
+const VERSION: &str = match option_env!("FLYONMAC_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 const HELP: &str = "\
 flyOnMac sets up the Windows version of Learn to Fly 3 in Steam on this Mac.
 
@@ -40,7 +47,7 @@ fn main() -> ExitCode {
 fn use_option(option: &str) -> ExitCode {
     let text = match option {
         "--check" => Paths::for_this_mac().map(|paths| status(&paths).into_bytes()),
-        "--version" => Ok(env!("CARGO_PKG_VERSION").into()),
+        "--version" => Ok(VERSION.into()),
         "--licenses" => Ok(LICENSES.into()),
         "--help" | "-h" => Ok(HELP.into()),
         _ => Err(format!("There's no option {option:?}.\n\n{HELP}")),

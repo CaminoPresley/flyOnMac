@@ -215,9 +215,14 @@ pub fn install(
         ));
     }
 
+    let windows_setting = forces_windows(paths)?;
+    if windows_setting {
+        // Find out now if the game can't be backed up, before changing anything.
+        game_to_back_up(&paths.steam_dir)?;
+    }
     let needs = Needs {
         bridgeplay: !bridgeplay_is_set_up(paths),
-        windows_setting: forces_windows(paths)?,
+        windows_setting,
         game: find_game(&paths.steam_dir).is_err(),
     };
     if !needs.bridgeplay && !needs.windows_setting && !needs.game {
@@ -261,7 +266,7 @@ fn prepare_steam(paths: &Paths, needs: &Needs) -> Result<()> {
     }
     quit_steam(paths)?;
     if needs.windows_setting
-        && let Ok(game) = find_game(&paths.steam_dir)
+        && let Some(game) = game_to_back_up(&paths.steam_dir)?
     {
         back_up_game(&game, paths)?;
         paths.show("      Backed up the game (uses almost no extra space)");
@@ -300,6 +305,10 @@ fn changes(paths: &Paths, needs: &Needs) -> String {
   Steam. This replaces Valve's signature and removes a macOS security
   protection. Valve doesn't support this, and it may break the Steam
   Subscriber Agreement.
+- Make Bridgeplay's Wine the default for every Windows game in Steam that
+  doesn't have its own compatibility tool.
+- Possibly reset Steam's Accessibility and Input Monitoring permissions. If
+  you use Steam's overlay or controller settings, macOS may ask again.
 - Download up to 610 MB, including Wine and Apple's Game Porting Toolkit.
   Apple's license allows developing, testing or evaluating games. It's
   unclear whether that covers playing them. Bridgeplay explains this here:

@@ -74,18 +74,31 @@ pub fn unusable_tool(paths: &Paths) -> Option<String> {
     (!is_default && !tool_is_ready(paths, &tool)).then_some(tool)
 }
 
-/// Checks that the tool is in Steam, and that its copy of Wine can reach
-/// Apple's graphics. These checks follow links, so they fail if the graphics
-/// have moved.
+/// Checks that the tool is in Steam, and that its copy of Wine is there and can
+/// reach Apple's graphics. These checks follow links, so they fail if the
+/// graphics have moved.
 fn tool_is_ready(paths: &Paths, tool: &str) -> bool {
-    let Some(build) = tool.strip_prefix(TOOL_PREFIX) else {
+    if !tool.starts_with(TOOL_PREFIX) {
         return false;
-    };
+    }
     let steam_tool = paths.steam_dir.join("compatibilitytools.d").join(tool);
+    // Says which copy of Wine the tool uses. It doesn't always match the
+    // tool's name. Bridgeplay refuses to start games if this is missing.
+    let build = fs::read_to_string(steam_tool.join("build")).unwrap_or_default();
+    let build = build.lines().next().unwrap_or_default().trim();
+    let is_name = |c: char| c.is_ascii_alphanumeric() || ".-".contains(c);
+    if build.is_empty() || !build.chars().all(is_name) {
+        return false;
+    }
     let wine = paths
         .bridgeplay_data
         .join(format!("runners/crossover-{build}/CrossOver/lib"));
+    let programs = [
+        "wine/x86_64-unix/wine",
+        "wine/aarch64-unix/wine.app/Contents/MacOS/wine",
+    ];
     steam_tool.join("run").is_file()
+        && programs.iter().any(|program| wine.join(program).is_file())
         && wine.join("notproton-backends/d3dmetal.enabled").is_file()
         && wine.join("external/D3DMetal.framework").is_dir()
         && wine.join("external/libd3dshared.dylib").is_file()

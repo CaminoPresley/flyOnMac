@@ -138,12 +138,13 @@ impl FakeMac {
         for file in self.tool_files(tool) {
             write(&file, "");
         }
+        write(&self.tool_files(tool)[5], &format!("{}\n", build_of(tool)));
     }
 
     /// Every file a tool needs.
-    fn tool_files(&self, tool: &str) -> [PathBuf; 5] {
+    fn tool_files(&self, tool: &str) -> [PathBuf; 7] {
         let steam_tool = self.steam().join("compatibilitytools.d").join(tool);
-        let build = tool.strip_prefix("bridgeplay-proton-").unwrap();
+        let build = build_of(tool);
         let wine = self
             .paths
             .bridgeplay_data
@@ -154,6 +155,8 @@ impl FakeMac {
             wine.join("external/D3DMetal.framework/D3DMetal"),
             wine.join("external/libd3dshared.dylib"),
             wine.join("wine/x86_64-windows/d3d11.dll"),
+            steam_tool.join("build"),
+            wine.join("wine/x86_64-unix/wine"),
         ]
     }
 
@@ -201,6 +204,15 @@ impl Drop for FakeMac {
 fn write(path: &Path, text: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
+}
+
+/// The copy of Wine that a tool uses. As in Bridgeplay, the name of the older
+/// tool doesn't include all of it.
+fn build_of(tool: &str) -> &str {
+    match tool.strip_prefix("bridgeplay-proton-").unwrap() {
+        "winecx" => "winecx-11.15",
+        build => build,
+    }
 }
 
 fn write_script(path: &Path, script: &str) {
@@ -506,8 +518,14 @@ fn asks_steam_to_install_the_game_and_waits() {
     assert_eq!(mac.opened(), format!("-a {steam} steam://install/589870\n"));
     let shown = SHOWN.take();
     assert_eq!(
-        shown,
+        shown[..2],
         ["Downloading the game: 0%", "Downloading the game: 45%"]
+    );
+    // It can also notice the end of the download just before it notices that
+    // the game is ready.
+    assert!(
+        shown[2..].iter().all(|text| text.ends_with(" 100%")),
+        "{shown:?}"
     );
 }
 
@@ -645,10 +663,16 @@ fn bridgeplay_checks_the_tool_this_game_uses() {
     assert!(bridgeplay_is_set_up(&mac.paths));
 
     // A different tool is fine if it's ready.
-    let other = "bridgeplay-proton-other";
+    let other = "bridgeplay-proton-winecx";
     mac.install_tool(other);
     mac.set_tools(&[("0", TOOL), ("589870", other)]);
     assert!(bridgeplay_is_set_up(&mac.paths));
+
+    // It has to say which copy of Wine it uses, and that has to be there.
+    for build in ["", "winecx-1", "../crossover-winecx-11.15"] {
+        write(&mac.tool_files(other)[5], build);
+        assert!(!bridgeplay_is_set_up(&mac.paths), "{build:?}");
+    }
 }
 
 #[test]
@@ -969,6 +993,35 @@ fn keeps_the_windows_setting_if_the_game_cannot_be_backed_up() {
 }
 
 #[test]
+fn keeps_the_windows_setting_if_the_game_is_not_ready_to_back_up() {
+    // One is waiting for an update. The other has a damaged manifest.
+    for damage in [
+        |mac: &FakeMac| write_manifest(mac.steam(), 6, "27766527"),
+        |mac: &FakeMac| write(&manifest(mac.steam()), "\"AppState\" {"),
+    ] {
+        let mac = FakeMac::new();
+        add_game(mac.steam());
+        damage(&mac);
+        mac.set_up_bridgeplay();
+        write(&mac.dev_cfg(), FORCE_WINDOWS);
+        mac.turn_on("steam-is-open");
+
+        let result = install(&mac.paths, &WAITS, approval_is_not_needed);
+        assert_error(result, "can't be backed up yet");
+        assert!(mac.dev_cfg().exists());
+        assert_eq!(mac.opened(), "");
+    }
+
+    // This also counts if it's in another library.
+    let mac = FakeMac::new();
+    let other = mac.home.join("Other Drive");
+    mac.list_libraries(&[mac.steam(), &other]);
+    assert_eq!(game_to_back_up(mac.steam()), Ok(None));
+    write_manifest(&other, 1026, "0");
+    assert_error(game_to_back_up(mac.steam()), "hasn't finished");
+}
+
+#[test]
 fn keeps_the_windows_setting_if_steam_opens_again() {
     let mac = FakeMac::new();
     add_game(mac.steam());
@@ -1112,6 +1165,8 @@ fn lists_every_change_and_mentions_rosetta_only_if_needed() {
         license.to_str().unwrap(),
         "- Close Steam.",
         "Bridgeplay 0.7.74",
+        "the default for every Windows game",
+        "reset Steam's Accessibility",
         "act like it's on Windows",
         "install Learn to Fly 3",
     ] {

@@ -43,7 +43,8 @@ curl -fsSL -o "$work/steam.dmg" "https://cdn.akamai.steamstatic.com/client/insta
 curl -fsSL -o "$work/ruffle.zip" "$RUFFLE" &
 curl -fsSL -o "$work/test.swf" "$MOVIE" &
 wait
-yes | hdiutil attach -nobrowse -readonly -mountpoint "$work/steam" "$work/steam.dmg" > /dev/null
+hdiutil attach -nobrowse -readonly -mountpoint "$work/steam" "$work/steam.dmg" \
+    < <(yes 2> /dev/null) > /dev/null
 ditto "$work/steam/Steam.app" /Applications/Steam.app
 hdiutil detach -quiet "$work/steam"
 ditto -x -k "$work/ruffle.zip" "$work/ruffle"
@@ -128,13 +129,20 @@ env STEAM_COMPAT_DATA_PATH="$data" STEAM_COMPAT_CLIENT_INSTALL_PATH="$steam" \
     SteamAppId=589870 SteamGameId=589870 \
     "$tool/run" waitforexitandrun "$game/Learn to Fly 3.exe" --graphics vulkan --no-gui test.swf \
     > "$results/game.txt" 2>&1 &
-drew() {
-    grep -rqs "Using graphics API vulkan" "$results/game.txt" "$data" "$support/bridgeplay" --include=*.log --include=*.txt
+# Ruffle logs these when it has set up its graphics, then opened the movie.
+logged() {
+    grep -rqs "$1" "$results/game.txt" "$data" "$support/bridgeplay" --include=*.log --include=*.txt
 }
 status=0
-wait_for 300 drew || status=1
-sleep 10
+wait_for 300 logged "Using graphics API vulkan" || status=1
+wait_for 60 logged "Loaded SWF version" || status=1
+# It has to keep running, not crash as soon as it draws.
+sleep 15
 picture "3-game"
+if ! pgrep -f "Learn to Fly 3.exe --graphics" > /dev/null; then
+    echo "The stand-in closed by itself." >&2
+    status=1
+fi
 cp "$HOME/Library/Logs/"*ridgeplay*/*.log "$results/" 2>/dev/null || true
 find "$support/bridgeplay" "$data" -name "*.log" -size -2M -exec cp {} "$results/" \; 2>/dev/null || true
 tail -n 40 "$results/game.txt"

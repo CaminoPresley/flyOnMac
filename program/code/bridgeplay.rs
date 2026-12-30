@@ -154,13 +154,29 @@ fn listed_tool(paths: &Paths, tool: &str) -> Option<(String, String)> {
     })
 }
 
-// ---- This game's graphics setting ----
+// ---- This game's graphics settings ----
 
-/// Without this, the player that the game is built on can draw its background
-/// but none of its shapes. This stops MoltenVK, which runs the game's Vulkan
-/// graphics on Macs, from placing images in shared blocks of memory. That
-/// happened every time on virtual Macs. It hasn't been tried on others.
-const GRAPHICS_SETTING: &str = "MVK_CONFIG_USE_MTLHEAP";
+/// Bridgeplay's settings for this game: each name and value, and why it's there.
+const GRAPHICS_SETTINGS: [(&str, &str, &str); 2] = [
+    // This stops MoltenVK, which runs the game's Vulkan graphics on Macs, from
+    // placing images in shared blocks of memory. On virtual Macs, the player
+    // that the game is built on draws its background but none of its shapes
+    // without this. An M5 Pro draws correctly either way, at the same speed.
+    (
+        "MVK_CONFIG_USE_MTLHEAP",
+        "0",
+        "Without this, the game can be blank on some Macs.",
+    ),
+    // The player draws shapes and text at whatever size the window is, so more
+    // pixels make them sharper. Without this, each pixel is shown as a block of
+    // four on a Retina display. On an M5 Pro, it made no difference to CPU use or
+    // frame rate.
+    (
+        "RETINA",
+        "1",
+        "Draws every pixel of a Retina display. 0 turns it off.",
+    ),
+];
 
 /// The user's own Bridgeplay settings for this game. Bridgeplay reads this each
 /// time the game starts, and never changes it by itself.
@@ -169,16 +185,32 @@ fn game_settings(paths: &Paths) -> PathBuf {
     folder.join(format!("{GAME_ID}.conf"))
 }
 
-/// Whether that setting is there. Any value counts, in case the user changed it.
-pub fn has_graphics_setting(paths: &Paths) -> Result<bool> {
-    let text = read_file(&game_settings(paths))?.unwrap_or_default();
-    let mut settings = text.lines().filter_map(|line| line.trim().split_once('='));
-    Ok(settings.any(|(key, _)| key == GRAPHICS_SETTING))
+/// The settings that the user doesn't have, for this game or for every game.
+/// Any value counts, in case the user chose it.
+fn missing_settings(paths: &Paths) -> Result<Vec<(&'static str, &'static str, &'static str)>> {
+    let every_game = paths.bridgeplay_data.join("gamefixes/default.conf");
+    let mut names = Vec::new();
+    for path in [game_settings(paths), every_game] {
+        let text = read_file(&path)?.unwrap_or_default();
+        let settings = text.lines().filter_map(|line| line.trim().split_once('='));
+        names.extend(settings.map(|(name, _)| {
+            // Bridgeplay accepts its own settings with this in front, too.
+            name.strip_prefix("BRIDGEPLAY_").unwrap_or(name).to_owned()
+        }));
+    }
+    let mut missing = GRAPHICS_SETTINGS.to_vec();
+    missing.retain(|(name, ..)| !names.iter().any(|added| added == name));
+    Ok(missing)
 }
 
-/// Adds the setting, and keeps everything else in the file. Steam can be open.
-pub fn add_graphics_setting(paths: &Paths) -> Result<()> {
-    if has_graphics_setting(paths)? {
+pub fn has_graphics_settings(paths: &Paths) -> Result<bool> {
+    missing_settings(paths).map(|missing| missing.is_empty())
+}
+
+/// Adds the settings, and keeps everything else in the file. Steam can be open.
+pub fn add_graphics_settings(paths: &Paths) -> Result<()> {
+    let missing = missing_settings(paths)?;
+    if missing.is_empty() {
         return Ok(());
     }
     let path = game_settings(paths);
@@ -186,8 +218,9 @@ pub fn add_graphics_setting(paths: &Paths) -> Result<()> {
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
-    text += "# Added by flyOnMac. Without this, the game can be blank.\n";
-    text += &format!("{GRAPHICS_SETTING}=0\n");
+    for (name, value, reason) in missing {
+        text += &format!("# Added by flyOnMac. {reason}\n{name}={value}\n");
+    }
     fs::create_dir_all(paths.bridgeplay_data.join("gamefixes"))
         .and_then(|()| write_file(&path, &text))
         .map_err(|error| failed("save", &path, error))

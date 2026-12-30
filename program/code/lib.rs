@@ -182,7 +182,7 @@ struct Needs {
     bridgeplay: bool,
     /// Steam is set to act like it's on Windows, which Bridgeplay doesn't support.
     windows_setting: bool,
-    graphics_setting: bool,
+    graphics_settings: bool,
     game: bool,
 }
 
@@ -224,10 +224,10 @@ pub fn install(
     let needs = Needs {
         bridgeplay: !bridgeplay_is_set_up(paths),
         windows_setting,
-        graphics_setting: !has_graphics_setting(paths)?,
+        graphics_settings: !has_graphics_settings(paths)?,
         game: find_game(&paths.steam_dir).is_err(),
     };
-    if !(needs.bridgeplay || needs.windows_setting || needs.graphics_setting || needs.game) {
+    if !(needs.bridgeplay || needs.windows_setting || needs.graphics_settings || needs.game) {
         paths.show("      Everything is already set up");
         return Ok(());
     }
@@ -238,9 +238,9 @@ pub fn install(
     } else {
         paths.show("[2/3] Bridgeplay is already set up");
     }
-    if needs.graphics_setting {
-        add_graphics_setting(paths)?;
-        paths.show("      Added the game's graphics setting");
+    if needs.graphics_settings {
+        add_graphics_settings(paths)?;
+        paths.show("      Added the game's graphics settings");
     }
 
     // Check again, because closing Steam can change this.
@@ -346,11 +346,12 @@ fn changes(paths: &Paths, needs: &Needs) -> String {
                 .into(),
         );
     }
-    if needs.graphics_setting {
+    if needs.graphics_settings {
         changes.push(
             "\
-- Add a graphics setting to Bridgeplay, only for Learn to Fly 3. Without it,
-  the game can be blank."
+- Add graphics settings to Bridgeplay, only for Learn to Fly 3. They draw the
+  game at a Retina display's full resolution, and stop it being blank on some
+  Macs. If you've chosen any of them yourself, yours are kept."
                 .into(),
         );
     }
@@ -422,8 +423,8 @@ pub fn status(paths: &Paths) -> String {
             bridgeplay_problem(paths).map_or("yes".into(), |problem| format!("no, {problem}")),
         ),
         (
-            "Graphics setting added",
-            has_graphics_setting(paths).map_or_else(first_line, |added| yes_or(added, "no")),
+            "Graphics settings added",
+            has_graphics_settings(paths).map_or_else(first_line, |added| yes_or(added, "no")),
         ),
         (
             "Game installed",

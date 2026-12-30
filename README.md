@@ -7,7 +7,9 @@ Steam.
 Steam only offers this free game for Windows, so on a Mac its **Play Game**
 button does nothing. flyOnMac adds
 [Bridgeplay](https://github.com/raymondchins/Bridgeplay), which runs Windows
-games inside Mac Steam, and then has Steam install the game.
+games inside Mac Steam, and then has Steam install the game. It also turns on
+Bridgeplay's High Resolution setting for this game, so shapes and text use every
+pixel of a Retina display instead of a quarter of them.
 
 **This is experimental.** Setup is tested on a virtual Mac before each release, but
 only with a stand-in for the game. See [what's been tested](#whats-been-tested).
@@ -43,8 +45,8 @@ If a Steam update breaks the game, use either option again. Keep the
 
 flyOnMac uses the Bridgeplay that [justOnMac](https://github.com/CaminoPresley/justOnMac)
 set up. If that still works, flyOnMac doesn't close or change Steam. It only adds
-one graphics setting for Learn to Fly 3 and asks Steam to install the game. Just
-Cause 3 keeps its own settings.
+graphics settings for Learn to Fly 3 and asks Steam to install the game. Just Cause
+3 keeps its own settings.
 
 ## If something goes wrong
 
@@ -63,9 +65,11 @@ If you installed by clicking, run the program inside the app instead, such as
   [store page](https://store.steampowered.com/app/589870/Learn_to_Fly_3/) while
   you're signed in.
 - **The game opens but is blank, looks wrong or crashes:** first run setup again if
-  `--check` says the graphics setting isn't added. The game normally uses Vulkan. In
+  `--check` says the graphics settings aren't added. The game normally uses Vulkan. In
   Steam, open the game's **Properties** and add one of these to its launch
-  options: `--dx12`, `--dx11`, or `--air` for the older version of the game.
+  options: `--dx12`, `--dx11`, or `--air` for the older version of the game. If the
+  picture only fills a corner of the window, turn off `RETINA` as explained in
+  [Files and backups](#files-and-backups).
 
 If that doesn't help, [open an issue](https://github.com/CaminoPresley/flyOnMac/issues)
 with what `--check` shows.
@@ -89,8 +93,9 @@ with what `--check` shows.
 |---|---|
 | Setup with the real Steam and Bridgeplay | Yes, on a virtual Mac before each release |
 | Ruffle, the player the game is built on, drawing a test movie with Vulkan | Yes, on the same virtual Mac |
+| Ruffle with these graphics settings on a real Mac | Yes, on an M5 Pro |
 | Downloading the game from Steam | Not yet, because it needs a Steam account |
-| The game itself, with its saves and achievements | Not yet |
+| The game itself, set up by flyOnMac, with its saves and achievements | Not yet |
 
 Intel Macs [aren't supported by Bridgeplay](https://github.com/raymondchins/Bridgeplay/issues/1852).
 Many of them can run the game in Windows with
@@ -103,9 +108,18 @@ Downloads, logs and backups are in `~/flyOnMac/program` (or `program/` if you
 built it yourself). Bridgeplay also uses
 `~/Library/Application Support/bridgeplay` and a few other fixed places.
 
-Setup also adds one graphics setting, only for this game, to
-`~/Library/Application Support/bridgeplay/gamefixes/589870.conf`. On the virtual
-Macs used for testing, Ruffle draws only its background without it.
+Setup also adds two graphics settings, only for this game, to
+`~/Library/Application Support/bridgeplay/gamefixes/589870.conf`. If you've already
+chosen a value for one, it's kept. We measured both with Ruffle, the player the
+game is built on, on an M5 Pro with a 120 Hz display:
+
+- `RETINA=1` draws at the display's full resolution. The average frame rate and CPU
+  use stayed the same. To turn it off, change it to `0`.
+- `MVK_CONFIG_USE_MTLHEAP=0` fixes shapes that aren't drawn on virtual Macs. The M5
+  Pro drew the same picture at the same speed with and without it.
+
+The game itself is made to run at 65 frames per second, so no setting makes it run
+faster than that.
 
 Some guides set Steam to act like it's on Windows, to download Windows games.
 Bridgeplay doesn't work with that setting. If it's on, setup copies the game, if

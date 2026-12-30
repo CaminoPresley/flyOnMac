@@ -124,7 +124,10 @@ impl FakeMac {
         write(&contents.join("MacOS/steam_osx"), "");
         self.install_tool(TOOL);
         self.set_tools(&[("0", TOOL)]);
-        write(&self.game_settings(), "MVK_CONFIG_USE_MTLHEAP=0\n");
+        write(
+            &self.game_settings(),
+            "MVK_CONFIG_USE_MTLHEAP=0\nRETINA=1\n",
+        );
     }
 
     /// Sets the library that Steam loads when it opens.
@@ -1214,25 +1217,31 @@ fn installs_the_game_without_closing_steam_if_bridgeplay_works() {
 }
 
 #[test]
-fn adds_the_graphics_setting_without_closing_steam() {
+fn adds_the_graphics_settings_without_closing_steam() {
     let mac = FakeMac::new();
     add_game(mac.steam());
     mac.set_up_bridgeplay();
     mac.turn_on("steam-is-open");
-    let ours = "# Added by flyOnMac. Without this, the game can be blank.\n\
+    let heap = "# Added by flyOnMac. Without this, the game can be blank on some Macs.\n\
                 MVK_CONFIG_USE_MTLHEAP=0\n";
+    let retina = "# Added by flyOnMac. Draws every pixel of a Retina display. 0 turns it off.\n\
+                  RETINA=1\n";
     for (before, after) in [
-        (None, ours.to_owned()),
-        (Some(""), ours.to_owned()),
-        (Some("RETINA=1"), format!("RETINA=1\n{ours}")),
-        // Bridgeplay doesn't accept a space there.
+        (None, format!("{heap}{retina}")),
+        (Some(""), format!("{heap}{retina}")),
+        (Some("VSYNC=1"), format!("VSYNC=1\n{heap}{retina}")),
+        // An older version of flyOnMac only added the first one.
+        (Some(heap), format!("{heap}{retina}")),
+        // The user's own choices are kept.
+        (Some("RETINA=0\n"), format!("RETINA=0\n{heap}")),
         (
-            Some("MVK_CONFIG_USE_MTLHEAP =0\n"),
-            format!("MVK_CONFIG_USE_MTLHEAP =0\n{ours}"),
+            Some("BRIDGEPLAY_RETINA=0\n"),
+            format!("BRIDGEPLAY_RETINA=0\n{heap}"),
         ),
+        // Bridgeplay doesn't accept a space there, or read comments.
         (
-            Some("# MVK_CONFIG_USE_MTLHEAP=0\n"),
-            format!("# MVK_CONFIG_USE_MTLHEAP=0\n{ours}"),
+            Some("RETINA =0\n# MVK_CONFIG_USE_MTLHEAP=0\n"),
+            format!("RETINA =0\n# MVK_CONFIG_USE_MTLHEAP=0\n{heap}{retina}"),
         ),
     ] {
         fs::remove_file(mac.game_settings()).unwrap();
@@ -1245,13 +1254,15 @@ fn adds_the_graphics_setting_without_closing_steam() {
             Ok(())
         })
         .unwrap();
-        assert!(asked.starts_with("- Add a graphics setting"), "{asked}");
+        assert!(asked.starts_with("- Add graphics settings"), "{asked}");
         assert_eq!(fs::read_to_string(mac.game_settings()).unwrap(), after);
         install(&mac.paths, &WAITS, approval_is_not_needed).unwrap();
     }
 
-    // If the user chose another value, that's kept.
+    // The user can also have chosen both, for this game or for every game.
     write(&mac.game_settings(), " MVK_CONFIG_USE_MTLHEAP=1\n");
+    let every_game = mac.game_settings().with_file_name("default.conf");
+    write(&every_game, "RETINA=0\n");
     install(&mac.paths, &WAITS, approval_is_not_needed).unwrap();
     assert_eq!(mac.opened(), "");
 }
@@ -1319,7 +1330,7 @@ fn shows_the_status_without_changing_anything() {
         "Steam can go online: no, it's in Offline Mode",
         "Steam acts like a Mac: no",
         "Bridgeplay ready: no, Bridgeplay isn't in the Steam app",
-        "Graphics setting added: no",
+        "Graphics settings added: no",
         "Game installed: Learn to Fly 3 isn't installed",
     ] {
         assert!(before.contains(expected), "{before}");

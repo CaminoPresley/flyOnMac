@@ -55,6 +55,11 @@ wait_for 300 test -d "$steam/Steam.AppBundle/Steam/Contents/MacOS"
 wait_for 300 test -f "$steam/config/config.vdf"
 sleep 10
 picture "1-steam"
+# Until someone signs in, Steam ignores requests to close, so flyOnMac can't
+# close it here.
+pkill -x steam_osx
+steam_closed() { ! pgrep -x steam_osx > /dev/null; }
+wait_for 60 steam_closed
 
 echo "== Giving Bridgeplay permission to change apps, as a user would in Settings"
 for database in "/Library/Application Support/com.apple.TCC/TCC.db" "$support/com.apple.TCC/TCC.db"; do
@@ -89,9 +94,17 @@ expect {
 }
 exit [lindex [wait] 3]
 EXPECT
-expect "$work/setup.exp" "$fly" "$work/wants-game" 2>&1 | tee "$results/setup.txt" &
+expect "$work/setup.exp" "$fly" "$work/wants-game" > "$results/setup.txt" 2>&1 &
 setup=$!
-wait_for 1200 test -e "$work/wants-game"
+until [ -e "$work/wants-game" ]; do
+    if ! kill -0 "$setup" 2> /dev/null; then
+        echo "Setup stopped early." >&2
+        cat "$results/setup.txt"
+        picture "gave-up"
+        exit 1
+    fi
+    sleep 1
+done
 wait_for 120 pgrep -x steam_osx
 sleep 45
 picture "2-steam-with-bridgeplay"
@@ -112,7 +125,10 @@ cat > "$steam/steamapps/appmanifest_589870.acf" <<'ACF'
 	"buildid"		"1"
 }
 ACF
-wait "$setup"
+status=0
+wait "$setup" || status=$?
+cat "$results/setup.txt"
+[ "$status" = 0 ]
 
 echo "== After setup"
 "$fly" --check | tee "$results/after.txt"

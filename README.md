@@ -9,7 +9,7 @@ button does nothing. flyOnMac adds
 [Bridgeplay](https://github.com/raymondchins/Bridgeplay), which runs Windows
 games inside Mac Steam, and then has Steam install the game.
 
-**This is experimental.** Setup is tested on a virtual Mac with every change, but
+**This is experimental.** Setup is tested on a virtual Mac before each release, but
 only with a stand-in for the game. See [what's been tested](#whats-been-tested).
 
 ## Install
@@ -42,8 +42,9 @@ If a Steam update breaks the game, use either option again. Keep the
 ### If you already use justOnMac
 
 flyOnMac uses the Bridgeplay that [justOnMac](https://github.com/CaminoPresley/justOnMac)
-set up. If that still works, flyOnMac doesn't close or change Steam. It only
-asks Steam to install the game. Just Cause 3 keeps its own settings.
+set up. If that still works, flyOnMac doesn't close or change Steam. It only adds
+one graphics setting for Learn to Fly 3 and asks Steam to install the game. Just
+Cause 3 keeps its own settings.
 
 ## If something goes wrong
 
@@ -86,7 +87,7 @@ with what `--check` shows.
 
 | | |
 |---|---|
-| Setup with the real Steam and Bridgeplay | Yes, on a virtual Mac with every change |
+| Setup with the real Steam and Bridgeplay | Yes, on a virtual Mac before each release |
 | Ruffle, the player the game is built on, drawing a test movie with Vulkan | Yes, on the same virtual Mac |
 | Downloading the game from Steam | Not yet, because it needs a Steam account |
 | The game itself, with its saves and achievements | Not yet |
@@ -119,16 +120,16 @@ To remove only the game, uninstall it in Steam. To remove everything:
 1. If you use justOnMac too, stop here: Just Cause 3 needs Bridgeplay.
 2. Quit Steam. Open `Bridgeplay.app` in `~/flyOnMac/program/libs` and choose
    **Remove Everything**.
-3. **Before opening Steam**, check for `~/flyOnMac/program/backups/steam_dev.cfg`.
-   If it's there, Steam was set to act like it's on Windows. Without that setting,
-   Steam may delete Windows games you downloaded with it. To keep them, copy the
-   file to
-   `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS/`. If
-   there's already a `steam_dev.cfg` there, add the line
-   `@sSteamCmdForcePlatformType windows` to it instead.
+3. **Before opening Steam**, look for `program/backups/steam_dev.cfg` in your
+   flyOnMac folder, which is `~/flyOnMac` unless you moved it. If it's there, Steam
+   was set to act like it's on Windows, and may now delete Windows games you
+   downloaded that way. To keep them, add the line
+   `@sSteamCmdForcePlatformType windows` to `steam_dev.cfg` in
+   `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS`.
+   Create that file if it isn't there.
 4. If Steam's signature wasn't restored, reinstall the Steam app. Don't delete
    `~/Library/Application Support/Steam`, because it contains your games.
-5. Delete `~/flyOnMac`, including its backups.
+5. Delete your flyOnMac folder, including its backups.
 
 ## Development
 

@@ -137,7 +137,7 @@ impl FakeMac {
 
     fn install_tool(&self, tool: &str) {
         for file in self.tool_files(tool) {
-            write(&file, "");
+            write_script(&file, "");
         }
         let list = fs::read_to_string(self.tool_list()).unwrap_or_default();
         let line = format!("{tool}\t{}\trosetta\tWineCX (D3DMetal)\n", build_of(tool));
@@ -155,17 +155,18 @@ impl FakeMac {
     }
 
     /// Every file a tool needs.
-    fn tool_files(&self, tool: &str) -> [PathBuf; 5] {
-        let wine = self.paths.bridgeplay_data.join(format!(
-            "runners/crossover-{}/CrossOver/lib",
-            build_of(tool)
-        ));
+    fn tool_files(&self, tool: &str) -> [PathBuf; 6] {
+        let build = build_of(tool);
+        let folder = format!("runners/crossover-{build}/CrossOver");
+        let folder = self.paths.bridgeplay_data.join(folder);
+        let wine = folder.join("lib");
         [
             wine.join("wine/x86_64-unix/wine"),
             wine.join("notproton-backends/d3dmetal.enabled"),
             wine.join("external/D3DMetal.framework/D3DMetal"),
             wine.join("external/libd3dshared.dylib"),
             wine.join("wine/x86_64-windows/d3d11.dll"),
+            folder.join("bin/wineserver"),
         ]
     }
 
@@ -683,11 +684,28 @@ fn bridgeplay_checks_the_tool_this_game_uses() {
         String::new(),
         other.into(),
         format!("{other}\t"),
+        // Bridgeplay skips lines without all four parts.
+        format!("{other}\twinecx-11.15"),
+        format!("{other}\twinecx-11.15\trosetta\t"),
+        format!("{other}\twinecx-11.15\tother\tWineCX"),
         format!("{other}\twinecx-1\trosetta\tWineCX"),
         format!("{other}\t../crossover-winecx-11.15\trosetta\tWineCX"),
     ] {
         write(&mac.tool_list(), &line);
         assert!(!bridgeplay_is_set_up(&mac.paths), "{line:?}");
+    }
+}
+
+#[test]
+fn bridgeplay_needs_wine_programs_that_can_run() {
+    let mac = FakeMac::new();
+    mac.set_up_bridgeplay();
+    for index in [0, 5] {
+        let program = &mac.tool_files(TOOL)[index];
+        fs::set_permissions(program, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_error(set_up_bridgeplay(&mac.paths), "Wine is missing");
+        mac.install_tool(TOOL);
+        assert!(bridgeplay_is_set_up(&mac.paths));
     }
 }
 
@@ -1035,9 +1053,15 @@ fn keeps_the_windows_setting_if_the_game_is_not_ready_to_back_up() {
     let mac = FakeMac::new();
     let other = mac.home.join("Other Drive");
     mac.list_libraries(&[mac.steam(), &other]);
-    assert_eq!(game_to_back_up(mac.steam()), Ok(None));
+    assert_eq!(games_to_back_up(mac.steam()), Ok(Vec::new()));
     write_manifest(&other, 1026, "0");
-    assert_error(game_to_back_up(mac.steam()), "hasn't finished");
+    assert_error(games_to_back_up(mac.steam()), "hasn't finished");
+    // A ready copy doesn't make up for that one.
+    add_game(mac.steam());
+    assert_error(games_to_back_up(mac.steam()), "hasn't finished");
+    add_game(&other);
+    let games = games_to_back_up(mac.steam()).unwrap();
+    assert!(games.iter().any(|game| game.manifest == manifest(&other)));
 }
 
 #[test]
@@ -1162,6 +1186,11 @@ fn adds_the_graphics_setting_without_closing_steam() {
         (None, ours.to_owned()),
         (Some(""), ours.to_owned()),
         (Some("RETINA=1"), format!("RETINA=1\n{ours}")),
+        // Bridgeplay doesn't accept a space there.
+        (
+            Some("MVK_CONFIG_USE_MTLHEAP =0\n"),
+            format!("MVK_CONFIG_USE_MTLHEAP =0\n{ours}"),
+        ),
         (
             Some("# MVK_CONFIG_USE_MTLHEAP=0\n"),
             format!("# MVK_CONFIG_USE_MTLHEAP=0\n{ours}"),

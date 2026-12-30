@@ -10,9 +10,13 @@ fi
 
 # The build job chose this version and built it into the program.
 tag="$VERSION"
-if [ "$GITHUB_REF_TYPE" != "tag" ] && git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
-    echo "$tag is already published, so there's nothing to do."
-    exit 0
+if [ "$GITHUB_REF_TYPE" != "tag" ] && existing="$(git rev-parse -q --verify "refs/tags/$tag^{commit}")"; then
+    if [ "$existing" = "$GITHUB_SHA" ]; then
+        echo "$tag is already published, so there's nothing to do."
+        exit 0
+    fi
+    echo "Another commit became $tag while this was being tested. Run this workflow again." >&2
+    exit 1
 fi
 
 # Put this version's notes above GitHub's list of changes, if there are any.

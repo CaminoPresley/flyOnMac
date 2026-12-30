@@ -219,7 +219,7 @@ pub fn install(
     let windows_setting = forces_windows(paths)?;
     if windows_setting {
         // Find out now if the game can't be backed up, before changing anything.
-        game_to_back_up(&paths.steam_dir)?;
+        games_to_back_up(&paths.steam_dir)?;
     }
     let needs = Needs {
         bridgeplay: !bridgeplay_is_set_up(paths),
@@ -271,10 +271,15 @@ fn prepare_steam(paths: &Paths, needs: &Needs) -> Result<()> {
         install_rosetta(paths)?;
     }
     quit_steam(paths)?;
-    if needs.windows_setting
-        && let Some(game) = game_to_back_up(&paths.steam_dir)?
-    {
-        back_up_game(&game, paths)?;
+    let games = if needs.windows_setting {
+        games_to_back_up(&paths.steam_dir)?
+    } else {
+        Vec::new()
+    };
+    for game in &games {
+        back_up_game(game, paths)?;
+    }
+    if !games.is_empty() {
         paths.show("      Backed up the game (uses almost no extra space)");
     }
     if needs.bridgeplay {

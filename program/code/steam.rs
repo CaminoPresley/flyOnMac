@@ -123,28 +123,23 @@ fn find_game_in(library: &Path) -> Result<Option<Game>> {
     }))
 }
 
-/// Finds the copy to back up before a change that could make Steam remove it.
-/// Returns `None` if Steam doesn't have the game. Fails if there's a copy that
-/// isn't ready, such as an unfinished update, because a backup of it might not
-/// work.
-pub fn game_to_back_up(steam_dir: &Path) -> Result<Option<Game>> {
-    let problem = match find_game(steam_dir) {
-        Ok(game) => return Ok(Some(game)),
-        Err(problem) => problem,
-    };
+/// Finds every copy to back up before a change that could make Steam remove it.
+/// Fails if any copy isn't ready, such as an unfinished update, because a backup
+/// of it might not work.
+pub fn games_to_back_up(steam_dir: &Path) -> Result<Vec<Game>> {
+    let mut games = Vec::new();
     for library in libraries(steam_dir)? {
-        let manifest = manifest_in(&library);
-        let listed = manifest
-            .try_exists()
-            .map_err(|error| failed("check", &manifest, error))?;
-        if listed {
-            return Err(format!(
-                "Steam's copy of Learn to Fly 3 can't be backed up yet. {problem} Let Steam \
-                 finish, or uninstall the game, then run this again."
-            ));
+        match find_game_in(&library) {
+            Ok(game) => games.extend(game),
+            Err(problem) => {
+                return Err(format!(
+                    "Steam's copy of Learn to Fly 3 can't be backed up yet. {problem} Let \
+                     Steam finish, or uninstall the game, then run this again."
+                ));
+            }
         }
     }
-    Ok(None)
+    Ok(games)
 }
 
 /// How much of the game Steam has downloaded, from 0 to 100. Returns `None` if

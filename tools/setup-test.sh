@@ -115,6 +115,13 @@ done
 wait_for 120 pgrep -x steam_osx
 sleep 45
 picture "2-steam-with-bridgeplay"
+# After a Steam update that Bridgeplay doesn't support yet, its files can all be
+# there, but Steam's Install and Play buttons won't work.
+if ! grep -rhqsE "install_thread: ready, ([0-9]+)/\\1 hooks installed" "$support/bridgeplay" --include=*.log; then
+    echo "Bridgeplay didn't fully load into this version of Steam." >&2
+    grep -rhsE "hooks|signatures" "$support/bridgeplay" --include=*.log | tail -n 20
+    exit 1
+fi
 cp "$support/bridgeplay/logs/"*.log "$results/" 2>/dev/null || true
 cp "$support/bridgeplay/"*.log "$results/" 2>/dev/null || true
 

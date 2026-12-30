@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io::Read;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
@@ -86,42 +86,56 @@ pub fn unusable_tool(paths: &Paths) -> Option<String> {
 /// can reach Apple's graphics. These checks follow links, so they fail if the
 /// graphics have moved.
 fn tool_problem(paths: &Paths, tool: &str) -> Option<String> {
-    let Some(build) = wine_build(paths, tool) else {
+    let Some((build, flavor)) = listed_tool(paths, tool) else {
         return Some(format!("Bridgeplay doesn't have the tool \"{tool}\""));
     };
     let wine = paths
         .bridgeplay_data
-        .join(format!("runners/crossover-{build}/CrossOver/lib"));
-    let programs = [
-        "wine/x86_64-unix/wine",
-        "wine/aarch64-unix/wine.app/Contents/MacOS/wine",
-    ];
-    if !programs.iter().any(|program| wine.join(program).is_file()) {
+        .join(format!("runners/crossover-{build}/CrossOver"));
+    let can_run = |program: &str| is_program(&wine.join(program));
+    // Bridgeplay chooses between these in the same way.
+    let intel = can_run("lib/wine/x86_64-unix/wine")
+        && (can_run("bin/wineserver") || can_run("bin/wineserver-x86"));
+    let arm = flavor == "fex"
+        && can_run("lib/wine/aarch64-unix/wine.app/Contents/MacOS/wine")
+        && can_run("bin/wineserver-arm64");
+    if !intel && !arm {
         return Some(format!("Wine is missing from {}", wine.display()));
     }
     let missing = [
-        wine.join("notproton-backends/d3dmetal.enabled"),
-        wine.join("external/D3DMetal.framework"),
-        wine.join("external/libd3dshared.dylib"),
-        wine.join("wine/x86_64-windows/d3d11.dll"),
+        "notproton-backends/d3dmetal.enabled",
+        "external/D3DMetal.framework",
+        "external/libd3dshared.dylib",
+        "wine/x86_64-windows/d3d11.dll",
     ]
+    .map(|file| wine.join("lib").join(file))
     .into_iter()
     .find(|path| !path.exists());
     missing.map(|path| format!("{} is missing", path.display()))
 }
 
-/// Which copy of Wine a tool uses, from Bridgeplay's list of its tools. This
-/// doesn't always match the tool's name. Each time Steam opens, Bridgeplay adds
-/// the listed tools to Steam's own folder, so after the first setup they aren't
-/// there yet.
-fn wine_build(paths: &Paths, tool: &str) -> Option<String> {
+fn is_program(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|file| file.is_file() && file.mode() & 0o111 != 0)
+}
+
+/// Which copy of Wine a tool uses, and its kind, from Bridgeplay's list of its
+/// tools. The copy doesn't always match the tool's name. Each time Steam opens,
+/// Bridgeplay adds the listed tools to Steam's own folder, so after the first
+/// setup they aren't there yet. It skips lines that aren't complete.
+fn listed_tool(paths: &Paths, tool: &str) -> Option<(String, String)> {
     let list = fs::read_to_string(paths.bridgeplay_data.join("tools")).ok()?;
-    let build = list.lines().find_map(|line| {
-        let mut parts = line.split('\t');
-        (parts.next() == Some(tool)).then(|| parts.next())?
-    })?;
-    let is_name = |c: char| c.is_ascii_alphanumeric() || ".-".contains(c);
-    (!build.is_empty() && build.chars().all(is_name)).then(|| build.to_owned())
+    let is_name = |text: &str| {
+        let allowed = |c: char| c.is_ascii_alphanumeric() || ".-".contains(c);
+        !text.is_empty() && text.chars().all(allowed)
+    };
+    list.lines().find_map(|line| {
+        let parts: Vec<_> = line.split('\t').collect();
+        let [name, build, flavor @ ("fex" | "rosetta"), title] = parts[..] else {
+            return None;
+        };
+        (name == tool && is_name(build) && !title.is_empty())
+            .then(|| (build.to_owned(), flavor.to_owned()))
+    })
 }
 
 // ---- This game's graphics setting ----
@@ -142,8 +156,8 @@ fn game_settings(paths: &Paths) -> PathBuf {
 /// Whether that setting is there. Any value counts, in case the user changed it.
 pub fn has_graphics_setting(paths: &Paths) -> Result<bool> {
     let text = read_file(&game_settings(paths))?.unwrap_or_default();
-    let mut keys = text.lines().filter_map(|line| line.split_once('='));
-    Ok(keys.any(|(key, _)| key.trim() == GRAPHICS_SETTING))
+    let mut settings = text.lines().filter_map(|line| line.trim().split_once('='));
+    Ok(settings.any(|(key, _)| key == GRAPHICS_SETTING))
 }
 
 /// Adds the setting, and keeps everything else in the file. Steam can be open.

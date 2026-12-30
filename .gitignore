@@ -1,1 +1,20 @@
+# Rust toolchain installed by tools/setup.sh
+/tools/rust/
+
+# Pictures and logs from tools/setup-test.sh
+/tools/results/
+
+# Files the program downloads or saves
+/program/libs/Bridgeplay.app/
+/program/libs/download/
+/program/libs/gptk/
+/program/logs/
+/program/.lock
+/program/backups/
+
+# Build output
+/program/target/
+/run/*
+!/run/.gitkeep
+
 .DS_Store

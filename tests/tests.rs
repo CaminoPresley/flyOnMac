@@ -130,7 +130,7 @@ impl FakeMac {
         self.set_tools(&[("0", TOOL)]);
         write(
             &self.game_settings(),
-            "MVK_CONFIG_USE_MTLHEAP=0\nRETINA=1\n",
+            "MVK_CONFIG_USE_MTLHEAP=0\nRETINA=1\nARGS=--vulkan\n",
         );
     }
 
@@ -1252,28 +1252,39 @@ fn adds_the_graphics_settings_without_closing_steam() {
     mac.turn_on("steam-is-open");
     let heap = "# Added by flyOnMac. Without this, the game can be blank on some Macs.\n\
                 MVK_CONFIG_USE_MTLHEAP=0\n";
-    let retina = "# Added by flyOnMac. Draws every pixel of a Retina display. 0 turns it off.\n\
+    let retina = "# Added by flyOnMac. Sharper on a Retina display. 0 turns it off.\n\
                   RETINA=1\n";
+    let vulkan = "# Added by flyOnMac. The game's DirectX modes don't work on Macs. \
+                  --opengl does.\n\
+                  ARGS=--vulkan\n";
     for (before, after) in [
-        (None, format!("{heap}{retina}")),
-        (Some(""), format!("{heap}{retina}")),
-        (Some("VSYNC=1"), format!("VSYNC=1\n{heap}{retina}")),
+        (None, format!("{heap}{retina}{vulkan}")),
+        (Some(""), format!("{heap}{retina}{vulkan}")),
+        (Some("VSYNC=1"), format!("VSYNC=1\n{heap}{retina}{vulkan}")),
         // An older version of flyOnMac only added the first one.
-        (Some(heap), format!("{heap}{retina}")),
+        (Some(heap), format!("{heap}{retina}{vulkan}")),
         // The user's own choices are kept.
-        (Some("RETINA=0\n"), format!("RETINA=0\n{heap}")),
+        (Some("RETINA=0\n"), format!("RETINA=0\n{heap}{vulkan}")),
+        (
+            Some("ARGS=--opengl\n"),
+            format!("ARGS=--opengl\n{heap}{retina}"),
+        ),
         (
             Some("BRIDGEPLAY_RETINA=0\n"),
-            format!("BRIDGEPLAY_RETINA=0\n{heap}"),
+            format!("BRIDGEPLAY_RETINA=0\n{heap}{vulkan}"),
         ),
         // Bridgeplay doesn't accept these.
         (
+            Some("MVK_CONFIG_USE_MTLHEAP=\"0\"\n"),
+            format!("MVK_CONFIG_USE_MTLHEAP=\"0\"\n{heap}{retina}{vulkan}"),
+        ),
+        (
             Some("RETINA=true\nBRIDGEPLAY_MVK_CONFIG_USE_MTLHEAP=0\n"),
-            format!("RETINA=true\nBRIDGEPLAY_MVK_CONFIG_USE_MTLHEAP=0\n{heap}{retina}"),
+            format!("RETINA=true\nBRIDGEPLAY_MVK_CONFIG_USE_MTLHEAP=0\n{heap}{retina}{vulkan}"),
         ),
         (
             Some("RETINA =0\n# MVK_CONFIG_USE_MTLHEAP=0\n"),
-            format!("RETINA =0\n# MVK_CONFIG_USE_MTLHEAP=0\n{heap}{retina}"),
+            format!("RETINA =0\n# MVK_CONFIG_USE_MTLHEAP=0\n{heap}{retina}{vulkan}"),
         ),
     ] {
         fs::remove_file(mac.game_settings()).unwrap();
@@ -1291,8 +1302,11 @@ fn adds_the_graphics_settings_without_closing_steam() {
         install(&mac.paths, &WAITS, approval_is_not_needed).unwrap();
     }
 
-    // The user can also have chosen both, for this game or for every game.
-    write(&mac.game_settings(), " MVK_CONFIG_USE_MTLHEAP=1\n");
+    // The user can also have chosen all of them, for this game or for every game.
+    write(
+        &mac.game_settings(),
+        " MVK_CONFIG_USE_MTLHEAP=1\nARGS=--opengl\n",
+    );
     let every_game = mac.game_settings().with_file_name("default.conf");
     write(&every_game, "RETINA=0\n");
     install(&mac.paths, &WAITS, approval_is_not_needed).unwrap();

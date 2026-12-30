@@ -359,9 +359,10 @@ fn changes(paths: &Paths, needs: &Needs) -> String {
     if needs.graphics_settings {
         changes.push(
             "\
-- Add graphics settings to Bridgeplay, only for Learn to Fly 3. They draw the
-  game at a Retina display's full resolution, and stop it being blank on some
-  Macs. If you've chosen any of them yourself, yours are kept."
+- Add graphics settings to Bridgeplay, only for Learn to Fly 3. They make it
+  sharper on a Retina display, stop it being blank on some Macs, and always
+  use Vulkan, because its DirectX modes don't work on Macs. If you've chosen
+  any of them yourself, yours are kept."
                 .into(),
         );
     }
@@ -403,7 +404,8 @@ Type y and press Return to continue: "
 /// What to tell the user when everything is ready.
 pub fn ready_message(paths: &Paths) -> String {
     let mut message = "To play, open Steam and press Play on Learn to Fly 3. \
-                       The first start can take a few minutes."
+                       The first start can take a few minutes, and the game can open \
+                       behind Steam's window."
         .to_owned();
     if !fully_loaded(paths) {
         message += "\n\nBridgeplay didn't fully load the last time Steam opened, which can \

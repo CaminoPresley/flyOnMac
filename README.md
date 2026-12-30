@@ -7,12 +7,12 @@ Steam.
 Steam only offers this free game for Windows, so on a Mac its **Play Game**
 button does nothing. flyOnMac adds
 [Bridgeplay](https://github.com/raymondchins/Bridgeplay), which runs Windows
-games inside Mac Steam, and then has Steam install the game. It also turns on
-Bridgeplay's High Resolution setting for this game, so shapes and text use every
-pixel of a Retina display instead of a quarter of them.
+games inside Mac Steam, and then has Steam install the game. It also makes the game
+sharper on a Retina display, and stops it switching to a graphics mode that
+crashes on Macs.
 
-**This is experimental.** Setup is tested on a virtual Mac before each release, but
-only with a stand-in for the game. See [what's been tested](#whats-been-tested).
+**This is experimental.** The game works on an M5 Pro, but that's the only real Mac
+we've tried. See [what's been tested](#whats-been-tested).
 
 ## Install
 
@@ -68,12 +68,15 @@ If you installed by clicking, run the program inside the app instead, such as
 - **`--check` says Bridgeplay didn't fully load:** quit Steam and open it again. If it
   still says so after a Steam update, open Bridgeplay, choose **Check for
   Updates**, then follow its Status page.
+- **Nothing seems to open:** the game can open behind Steam's window, so look there
+  before you press **Stop**. The first start takes the longest.
 - **The game opens but is blank, looks wrong or crashes:** first run setup again if
-  `--check` says the graphics settings aren't added. The game normally uses Vulkan. In
-  Steam, open the game's **Properties** and add one of these to its launch
-  options: `--dx12`, `--dx11`, or `--air` for the older version of the game. If the
-  picture only fills a corner of the window, turn off `RETINA` as explained in
-  [Files and backups](#files-and-backups).
+  `--check` says the graphics settings aren't added. If that doesn't help, change
+  `ARGS=--vulkan` to `ARGS=--opengl` as explained in
+  [Files and backups](#files-and-backups). If the picture only fills a corner of the
+  window, turn off `RETINA` there too.
+- **The game says its launch options don't match its Options:** press OK. flyOnMac's
+  setting wins, so it starts with Vulkan.
 
 If that doesn't help, [open an issue](https://github.com/CaminoPresley/flyOnMac/issues)
 with what `--check` shows.
@@ -97,9 +100,9 @@ with what `--check` shows.
 |---|---|
 | Setup with the real Steam and Bridgeplay | Yes, on a virtual Mac before each release |
 | Ruffle, the player the game is built on, drawing a test movie with Vulkan | Yes, on the same virtual Mac |
-| Ruffle with these graphics settings on a real Mac | Yes, on an M5 Pro |
-| Downloading the game from Steam | Not yet, because it needs a Steam account |
-| The game itself, set up by flyOnMac, with its saves and achievements | Not yet |
+| The game itself, started from Steam with these settings | Yes, on an M5 Pro: starting, several flights, full screen, and progress after restarting |
+| Sound | Partly: the game sent sound, but that Mac was muted |
+| Downloading the game with flyOnMac, Steam Cloud saves, and achievements | Not yet |
 
 Intel Macs [aren't supported by Bridgeplay](https://github.com/raymondchins/Bridgeplay/issues/1852).
 Many of them can run the game in Windows with
@@ -112,20 +115,22 @@ Downloads, logs and backups are in `~/flyOnMac/program` (or `program/` if you
 built it yourself). Bridgeplay also uses
 `~/Library/Application Support/bridgeplay` and a few other fixed places.
 
-Setup also adds two graphics settings, only for this game, to
+Setup also adds three graphics settings, only for this game, to
 `~/Library/Application Support/bridgeplay/gamefixes/589870.conf`. If you've already
-chosen a value for one, it's kept. We measured both with Ruffle, the player the
-game is built on, on an M5 Pro with a 120 Hz display:
+chosen a value for one, it's kept.
 
-- `RETINA=1` draws at the display's full resolution. The average frame rate and CPU
-  use stayed the same. We didn't measure graphics use, which may be higher. To turn
-  it off, change it to `RETINA=0`, or add that line if it isn't there. Anything set
-  in the game's launch options in Steam is used instead.
+- `RETINA=1` makes the game sharper. Flying in full screen on an M5 Pro, it ran at 119
+  FPS with it and 118 without. It used more power for graphics, 0.8 watts instead of
+  0.2, and slightly more CPU. To turn it off, change it to `RETINA=0`.
+- `ARGS=--vulkan` always uses Vulkan. Without it, pressing **Stop** during the first
+  start makes the game switch to DirectX 12, which crashes. DirectX 11 only shows a
+  blue screen. This wins over Steam's launch options and the game's own Options. To
+  use OpenGL, which also reached the menu, change it to `ARGS=--opengl`.
 - `MVK_CONFIG_USE_MTLHEAP=0` fixes shapes that aren't drawn on virtual Macs. The M5
-  Pro drew the same picture at the same speed with and without it.
+  Pro doesn't need it, and it made no difference there.
 
-These don't make the game faster. Its file asks for 65 frames per second, however
-fast the Mac is.
+None of these make the game faster. It already runs at the display's 120 FPS most of
+the time.
 
 Some guides set Steam to act like it's on Windows, to download Windows games.
 Bridgeplay doesn't work with that setting. If it's on, setup copies the game, if

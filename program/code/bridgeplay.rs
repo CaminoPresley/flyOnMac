@@ -186,7 +186,7 @@ fn listed_tool(paths: &Paths, tool: &str) -> Option<(String, String)> {
 // ---- This game's graphics settings ----
 
 /// Bridgeplay's settings for this game: each name and value, and why it's there.
-const GRAPHICS_SETTINGS: [(&str, &str, &str); 2] = [
+const GRAPHICS_SETTINGS: [(&str, &str, &str); 3] = [
     // This stops MoltenVK, which runs the game's Vulkan graphics on Macs, from
     // placing images in shared blocks of memory. On virtual Macs, the player
     // that the game is built on draws its background but none of its shapes
@@ -198,12 +198,20 @@ const GRAPHICS_SETTINGS: [(&str, &str, &str); 2] = [
     ),
     // The player draws shapes and text at whatever size the window is, so more
     // pixels make them sharper. Without this, each pixel is shown as a block of
-    // four on a Retina display. On an M5 Pro, it made no difference to CPU use or
-    // frame rate.
+    // four on a Retina display. On an M5 Pro, the frame rate stayed the same.
     (
         "RETINA",
         "1",
-        "Draws every pixel of a Retina display. 0 turns it off.",
+        "Sharper on a Retina display. 0 turns it off.",
+    ),
+    // If the first start doesn't end normally, such as with Steam's Stop button,
+    // the game switches itself to DirectX 12, which crashes here. DirectX 11 only
+    // shows a blue screen. With this option, it never switches. Bridgeplay adds it
+    // after Steam's launch options, so it wins over a renderer chosen there.
+    (
+        "ARGS",
+        "--vulkan",
+        "The game's DirectX modes don't work on Macs. --opengl does.",
     ),
 ];
 

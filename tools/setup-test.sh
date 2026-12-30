@@ -173,7 +173,11 @@ grep -qx "Bridgeplay ready: yes" "$results/after.txt"
 grep -qx "Bridgeplay fully loaded: yes" "$results/after.txt"
 grep -qx "Graphics settings added: yes" "$results/after.txt"
 grep -qx "Game installed: yes, build 1" "$results/after.txt"
-grep -qx "RETINA=1" "$support/bridgeplay/gamefixes/589870.conf"
+settings="$support/bridgeplay/gamefixes/589870.conf"
+grep -qx "RETINA=1" "$settings"
+# This option belongs to the game's own launcher, so the stand-in can't use it.
+grep -qx "ARGS=--vulkan" "$settings"
+sed -i "" "/^ARGS=/d" "$settings"
 
 echo "== Starting the stand-in with Bridgeplay's script"
 tool="$(ls -d "$steam/compatibilitytools.d/bridgeplay-proton-"* | head -n 1)"

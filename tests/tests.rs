@@ -824,7 +824,10 @@ fn checks_that_bridgeplay_really_finished() {
     // It says it worked, but the rest of its setup is missing.
     let mac = FakeMac::new();
     fs::create_dir_all(mac.dylib().parent().unwrap()).unwrap();
-    assert_error(set_up_bridgeplay(&mac.paths), "isn't set to load Bridgeplay");
+    assert_error(
+        set_up_bridgeplay(&mac.paths),
+        "isn't set to load Bridgeplay",
+    );
 
     // It isn't using Apple's graphics.
     let mac = FakeMac::new();

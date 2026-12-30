@@ -1,0 +1,141 @@
+#!/bin/bash
+# Tries a real setup on a new Mac: installs Steam, runs flyOnMac with the real
+# Bridgeplay, then starts a stand-in for the game with Bridgeplay's own script.
+# Only GitHub Actions runs this, because it changes Steam and macOS's settings.
+#
+# There's no Steam account here, so Steam can't download the game. The stand-in
+# is Ruffle, the open-source Flash player that the game is built on, using the
+# same graphics (Vulkan). These Macs are virtual, and Apple's DirectX doesn't
+# run on them, so this can't test the game's other graphics modes.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
+    echo "This changes Steam and macOS's settings, so only GitHub Actions can run it." >&2
+    exit 1
+fi
+
+RUFFLE="https://github.com/ruffle-rs/ruffle/releases/download/nightly-2026-12-29/ruffle-nightly-2026_12_29-windows-x86_64.zip"
+MOVIE="https://raw.githubusercontent.com/ruffle-rs/ruffle/nightly-2026-12-29/tests/tests/swfs/visual/blend_modes/add/test.swf"
+support="$HOME/Library/Application Support"
+steam="$support/Steam"
+results="$PWD/tools/results"
+work="$(mktemp -d)"
+mkdir -p "$results"
+
+picture() { screencapture -x "$results/$1.png" || true; }
+
+# Waits up to $1 seconds for the rest of the arguments to succeed.
+wait_for() {
+    local seconds="$1"
+    shift
+    for ((i = 0; i < seconds; i++)); do
+        if "$@"; then return 0; fi
+        sleep 1
+    done
+    echo "Gave up after $seconds seconds: $*" >&2
+    picture "gave-up"
+    return 1
+}
+
+echo "== Installing Steam"
+curl -fsSL -o "$work/steam.dmg" "https://cdn.akamai.steamstatic.com/client/installer/steam.dmg" &
+curl -fsSL -o "$work/ruffle.zip" "$RUFFLE" &
+curl -fsSL -o "$work/test.swf" "$MOVIE" &
+wait
+yes | hdiutil attach -nobrowse -readonly -mountpoint "$work/steam" "$work/steam.dmg" > /dev/null
+ditto "$work/steam/Steam.app" /Applications/Steam.app
+hdiutil detach -quiet "$work/steam"
+ditto -x -k "$work/ruffle.zip" "$work/ruffle"
+
+# Steam downloads the rest of itself the first time.
+open /Applications/Steam.app
+wait_for 300 test -d "$steam/Steam.AppBundle/Steam/Contents/MacOS"
+wait_for 300 test -f "$steam/config/config.vdf"
+sleep 10
+picture "1-steam"
+
+echo "== Giving Bridgeplay permission to change apps, as a user would in Settings"
+for database in "/Library/Application Support/com.apple.TCC/TCC.db" "$support/com.apple.TCC/TCC.db"; do
+    sudo sqlite3 "$database" "INSERT OR REPLACE INTO access
+        (service, client, client_type, auth_value, auth_reason, auth_version,
+         indirect_object_identifier, flags)
+        VALUES ('kTCCServiceSystemPolicyAppBundles', 'com.bridgeplay.Bridgeplay',
+                0, 2, 4, 1, 'UNUSED', 0);"
+done
+
+echo "== Before setup"
+mkdir -p "$HOME/flyOnMac"
+cp run/flyOnMac "$HOME/flyOnMac/"
+fly="$HOME/flyOnMac/flyOnMac"
+chmod +x "$fly"
+"$fly" --check | tee "$results/before.txt"
+grep -qx "Bridgeplay ready: no, it needs setting up" "$results/before.txt"
+
+echo "== Running setup"
+# Setup only accepts approval from a real terminal, so expect provides one.
+cat > "$work/setup.exp" <<'EXPECT'
+set timeout 1200
+spawn [lindex $argv 0]
+expect {
+    "Type y and press Return to continue: " { send "y\r" }
+    eof { exit 2 }
+}
+expect {
+    "Installing Learn to Fly 3..." { exec touch [lindex $argv 1]; exp_continue }
+    eof {}
+    timeout { exit 3 }
+}
+exit [lindex [wait] 3]
+EXPECT
+expect "$work/setup.exp" "$fly" "$work/wants-game" 2>&1 | tee "$results/setup.txt" &
+setup=$!
+wait_for 1200 test -e "$work/wants-game"
+wait_for 120 pgrep -x steam_osx
+sleep 45
+picture "2-steam-with-bridgeplay"
+cp "$support/bridgeplay/logs/"*.log "$results/" 2>/dev/null || true
+cp "$support/bridgeplay/"*.log "$results/" 2>/dev/null || true
+
+echo "== Adding the stand-in, as if Steam had installed the game"
+game="$steam/steamapps/common/Learn to Fly 3"
+mkdir -p "$game"
+cp "$work/ruffle/ruffle.exe" "$game/Learn to Fly 3.exe"
+cp "$work/test.swf" "$game/test.swf"
+cat > "$steam/steamapps/appmanifest_589870.acf" <<'ACF'
+"AppState"
+{
+	"appid"		"589870"
+	"StateFlags"		"4"
+	"installdir"		"Learn to Fly 3"
+	"buildid"		"1"
+}
+ACF
+wait "$setup"
+
+echo "== After setup"
+"$fly" --check | tee "$results/after.txt"
+grep -qx "Bridgeplay ready: yes" "$results/after.txt"
+grep -qx "Game installed: yes, build 1" "$results/after.txt"
+
+echo "== Starting the stand-in with Bridgeplay's script"
+tool="$(ls -d "$steam/compatibilitytools.d/bridgeplay-proton-"* | head -n 1)"
+data="$steam/steamapps/compatdata/589870"
+mkdir -p "$data"
+cd "$game"
+env STEAM_COMPAT_DATA_PATH="$data" STEAM_COMPAT_CLIENT_INSTALL_PATH="$steam" \
+    STEAM_COMPAT_INSTALL_PATH="$game" STEAM_COMPAT_APP_ID=589870 \
+    SteamAppId=589870 SteamGameId=589870 \
+    "$tool/run" waitforexitandrun "$game/Learn to Fly 3.exe" --graphics vulkan --no-gui test.swf \
+    > "$results/game.txt" 2>&1 &
+drew() {
+    grep -rqs "Using graphics API vulkan" "$results/game.txt" "$data" "$support/bridgeplay" --include=*.log --include=*.txt
+}
+status=0
+wait_for 300 drew || status=1
+sleep 10
+picture "3-game"
+cp "$HOME/Library/Logs/"*ridgeplay*/*.log "$results/" 2>/dev/null || true
+find "$support/bridgeplay" "$data" -name "*.log" -size -2M -exec cp {} "$results/" \; 2>/dev/null || true
+tail -n 40 "$results/game.txt"
+exit "$status"

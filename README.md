@@ -1,4 +1,140 @@
 # flyOnMac
 
-Sets up the Windows version of Learn to Fly 3 to run in Steam on Apple Silicon
-Macs. Work in progress.
+Sets up the Windows version of [Learn to Fly 3](https://store.steampowered.com/app/589870/Learn_to_Fly_3/)
+to run on Apple Silicon Macs with macOS 26 or later. Then just press **Play** in
+Steam.
+
+Steam only offers this free game for Windows, so on a Mac its **Play Game**
+button does nothing. flyOnMac adds
+[Bridgeplay](https://github.com/raymondchins/Bridgeplay), which runs Windows
+games inside Mac Steam, and then has Steam install the game.
+
+**This is experimental.** Setup is tested on a real Mac with every change, but
+only with a stand-in for the game. See [what's been tested](#whats-been-tested).
+
+## Install
+
+First, install [Steam](https://store.steampowered.com/about/) in your
+Applications folder, open it and sign in. Steam can't be in Offline Mode: if its
+menu has **Steam > Go Online**, choose that.
+
+Then finish any Steam downloads, quit your games and read the [risks](#risks).
+Choose one:
+
+**Click:** [download flyOnMac](https://github.com/CaminoPresley/flyOnMac/releases/latest/download/flyOnMac.zip),
+unzip it if needed, and open it. If macOS blocks it and you trust it, click
+**Open Anyway** in **System Settings > Privacy & Security**.
+
+**Terminal:**
+
+```bash
+/bin/bash -c "$(curl -fsSL https://github.com/CaminoPresley/flyOnMac/releases/latest/download/install.sh)"
+```
+
+Both ask before changing anything. If the settings page opens, turn on
+**Bridgeplay** under **App Management**. When Steam asks where to install the
+game, press **Install**. flyOnMac waits for the download, then says when the game
+is ready.
+
+If a Steam update breaks the game, use either option again. Keep the
+`~/flyOnMac` folder, because the game needs it.
+
+### If you already use justOnMac
+
+flyOnMac uses the Bridgeplay that [justOnMac](https://github.com/CaminoPresley/justOnMac)
+set up. If that still works, flyOnMac doesn't close or change Steam. It only
+asks Steam to install the game. Just Cause 3 keeps its own settings.
+
+## If something goes wrong
+
+Run this to see what's set up. It doesn't change anything:
+
+```bash
+~/flyOnMac/flyOnMac --check
+```
+
+- **Install or Play does nothing:** Steam is probably in Offline Mode. Choose
+  **Steam > Go Online**.
+- **The game isn't in your library:** press **Play Game** on its
+  [store page](https://store.steampowered.com/app/589870/Learn_to_Fly_3/) while
+  you're signed in.
+- **The game opens but looks wrong or crashes:** it normally uses Vulkan. In
+  Steam, open the game's **Properties** and add one of these to its launch
+  options: `--dx12`, `--dx11`, or `--air` for the older version of the game.
+
+If that doesn't help, [open an issue](https://github.com/CaminoPresley/flyOnMac/issues)
+with what `--check` shows.
+
+## Risks
+
+- [Bridgeplay](https://github.com/raymondchins/Bridgeplay#what-bridgeplay-changes-in-steam)
+  modifies and re-signs Steam, which removes a macOS security protection
+  (hardened runtime). Valve doesn't support this, and it may break the Steam
+  Subscriber Agreement.
+- It's [unclear](https://github.com/raymondchins/Bridgeplay/blob/v0.7.74/docs/GPTK-LICENSE.md)
+  whether Apple's Game Porting Toolkit license covers playing games.
+
+## What's been tested
+
+| | |
+|---|---|
+| Setup with the real Steam and Bridgeplay | Yes, on a virtual Mac with every change |
+| Ruffle, the player the game is built on, with Vulkan | Yes, on the same virtual Mac |
+| Downloading the game from Steam | Not yet, because it needs a Steam account |
+| The game itself, with its saves and achievements | Not yet |
+
+Intel Macs [aren't supported by Bridgeplay](https://github.com/raymondchins/Bridgeplay/issues/1852).
+Many of them can run the game in Windows with
+[Boot Camp](https://support.apple.com/102622) instead. Macs with macOS 12 to 15
+need a [free macOS update](https://support.apple.com/122867).
+
+## Files and backups
+
+Downloads, logs and backups are in `~/flyOnMac/program` (or `program/` if you
+built it yourself). Bridgeplay also uses
+`~/Library/Application Support/bridgeplay` and a few other fixed places.
+
+Some guides set Steam to act like it's on Windows, to download Windows games.
+Bridgeplay doesn't work with that setting. If it's on, setup copies the game, if
+it's installed, and `steam_dev.cfg` to `program/backups`, then removes the
+setting. If the game is on another drive and that copy fails, move `~/flyOnMac`
+to that drive and run the `flyOnMac` program inside it from then on.
+
+## Undo it
+
+To remove only the game, uninstall it in Steam. To remove everything:
+
+1. If you use justOnMac too, stop here: Just Cause 3 needs Bridgeplay.
+2. Quit Steam. Open `Bridgeplay.app` in `~/flyOnMac/program/libs` and choose
+   **Remove Everything**.
+3. If Steam's signature wasn't restored, reinstall the Steam app. Don't delete
+   `~/Library/Application Support/Steam`, because it contains your games.
+4. Delete `~/flyOnMac`.
+
+## Development
+
+You need an Apple Silicon Mac with Xcode or its Command Line Tools.
+
+```sh
+tools/setup.sh      # install Rust in tools/rust
+tools/check.sh      # run checks and tests (--ignored runs the download tests)
+tools/build.sh      # build the program and app in run/
+tools/licenses.sh   # run after changing LICENSE, Rust or a library
+```
+
+`tools/setup-test.sh` tries a real setup. It changes Steam and macOS's settings,
+so only GitHub Actions runs it.
+
+Merging program changes into `main` tests and publishes the next version. To
+choose the version, change it in `program/Cargo.toml` and `program/Cargo.lock`,
+or push a `vX.X.X` tag.
+
+## License
+
+[MIT](LICENSE). Notices for included code are in
+[licenses.html](program/licenses.html) and shown by `flyOnMac --licenses`.
+Bridgeplay, Wine, Apple's software, Steam and the game have their own licenses
+and aren't included.
+
+This unofficial project isn't affiliated with the owners of any software named
+here.

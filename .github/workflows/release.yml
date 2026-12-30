@@ -1,0 +1,139 @@
+# Checks, builds and tests flyOnMac, tries a real setup, then publishes it as a
+# release. Every job runs on Blacksmith's machines.
+#
+# - Merging program changes into main publishes the version in
+#   program/Cargo.toml if it's higher than the last release. Otherwise, it adds
+#   one to the last number, such as v0.2.0 to v0.2.1.
+# - Pushing a vX.X.X tag publishes that version.
+# - Pull requests that change the program, tools, tests or this file run
+#   everything except publishing.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".cargo/**"
+      - ".github/workflows/release.yml"
+      - "program/**"
+      - "rust-toolchain.toml"
+      - "tools/**"
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  pull_request:
+    paths:
+      - ".cargo/**"
+      - ".github/workflows/release.yml"
+      - "program/**"
+      - "rust-toolchain.toml"
+      - "tests/**"
+      - "tools/**"
+
+# Publish one release at a time for each branch or tag, so two merges can't
+# choose the same version.
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: blacksmith-6vcpu-macos-15 # Apple Silicon
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: tools/setup.sh
+
+      - name: Check and test
+        run: tools/check.sh
+
+      - name: Build
+        run: tools/build.sh
+
+      # Tests cover the other Mac checks. Rosetta runs the Intel version.
+      - name: Refuse to set up macOS 15
+        shell: bash
+        run: |
+          [ "$(vtool -show-build run/flyOnMac | awk '/minos/ {print $2}' | sort -u)" = 12.0 ]
+          arch -x86_64 /usr/bin/true 2>/dev/null ||
+              softwareupdate --install-rosetta --agree-to-license
+          for processor in arm64 x86_64; do
+              status=0
+              arch "-$processor" run/flyOnMac < /dev/null > output.txt 2>&1 || status=$?
+              cat output.txt
+              [ "$status" = 1 ]
+              grep -qF "needs macOS 26 or" output.txt
+          done
+
+      - name: Open the app
+        shell: bash
+        run: |
+          ditto -x -k run/flyOnMac.zip app
+          codesign --verify --deep --strict app/flyOnMac.app
+          open app/flyOnMac.app
+          sleep 5
+          # The app stays open until its window is closed, unless it crashes.
+          pgrep -lx flyOnMac
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: program
+          path: |
+            run/flyOnMac
+            run/flyOnMac.zip
+          if-no-files-found: error
+
+  # Uses the real Steam and Bridgeplay. There's no Steam account here, so a
+  # stand-in takes the game's place.
+  setup:
+    needs: build
+    runs-on: blacksmith-6vcpu-macos-26 # Apple Silicon
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: program
+          path: run
+
+      - name: Try a real setup
+        run: tools/setup-test.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: setup-test
+          path: tools/results/
+
+  # Only this job can change the repository, and it doesn't run any of the
+  # pull request's code. Linux machines start straight away.
+  publish:
+    if: github.event_name == 'push'
+    needs: [build, setup]
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    permissions:
+      contents: write # To publish the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Includes every tag, to find the latest version
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: program
+          path: run
+
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/publish.sh

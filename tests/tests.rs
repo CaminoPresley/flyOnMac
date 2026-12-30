@@ -138,25 +138,28 @@ impl FakeMac {
         for file in self.tool_files(tool) {
             write(&file, "");
         }
-        write(&self.tool_files(tool)[5], &format!("{}\n", build_of(tool)));
+        let list = fs::read_to_string(self.tool_list()).unwrap_or_default();
+        let line = format!("{tool}\t{}\trosetta\tWineCX (D3DMetal)\n", build_of(tool));
+        write(&self.tool_list(), &(list + &line));
+    }
+
+    /// Bridgeplay's list of its tools.
+    fn tool_list(&self) -> PathBuf {
+        self.paths.bridgeplay_data.join("tools")
     }
 
     /// Every file a tool needs.
-    fn tool_files(&self, tool: &str) -> [PathBuf; 7] {
-        let steam_tool = self.steam().join("compatibilitytools.d").join(tool);
-        let build = build_of(tool);
-        let wine = self
-            .paths
-            .bridgeplay_data
-            .join(format!("runners/crossover-{build}/CrossOver/lib"));
+    fn tool_files(&self, tool: &str) -> [PathBuf; 5] {
+        let wine = self.paths.bridgeplay_data.join(format!(
+            "runners/crossover-{}/CrossOver/lib",
+            build_of(tool)
+        ));
         [
-            steam_tool.join("run"),
+            wine.join("wine/x86_64-unix/wine"),
             wine.join("notproton-backends/d3dmetal.enabled"),
             wine.join("external/D3DMetal.framework/D3DMetal"),
             wine.join("external/libd3dshared.dylib"),
             wine.join("wine/x86_64-windows/d3d11.dll"),
-            steam_tool.join("build"),
-            wine.join("wine/x86_64-unix/wine"),
         ]
     }
 
@@ -614,7 +617,8 @@ fn bridgeplay_needs_every_part_to_be_set_up() {
     mac.set_up_bridgeplay();
     assert!(bridgeplay_is_set_up(&mac.paths));
 
-    for file in mac.tool_files(TOOL).iter().chain([&mac.dylib()]) {
+    let others = [mac.dylib(), mac.tool_list()];
+    for file in mac.tool_files(TOOL).iter().chain(&others) {
         // The framework is a folder, so remove all of it.
         if file.ends_with("D3DMetal") {
             fs::remove_dir_all(file.parent().unwrap()).unwrap();
@@ -668,10 +672,16 @@ fn bridgeplay_checks_the_tool_this_game_uses() {
     mac.set_tools(&[("0", TOOL), ("589870", other)]);
     assert!(bridgeplay_is_set_up(&mac.paths));
 
-    // It has to say which copy of Wine it uses, and that has to be there.
-    for build in ["", "winecx-1", "../crossover-winecx-11.15"] {
-        write(&mac.tool_files(other)[5], build);
-        assert!(!bridgeplay_is_set_up(&mac.paths), "{build:?}");
+    // Bridgeplay has to list it with a copy of Wine that's there.
+    for line in [
+        String::new(),
+        other.into(),
+        format!("{other}\t"),
+        format!("{other}\twinecx-1\trosetta\tWineCX"),
+        format!("{other}\t../crossover-winecx-11.15\trosetta\tWineCX"),
+    ] {
+        write(&mac.tool_list(), &line);
+        assert!(!bridgeplay_is_set_up(&mac.paths), "{line:?}");
     }
 }
 

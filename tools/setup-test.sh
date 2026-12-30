@@ -103,8 +103,7 @@ until [ -e "$work/wants-game" ]; do
         "$fly" --check || true
         grep -A 12 CompatToolMapping "$steam/config/config.vdf" || true
         codesign --verify --verbose=2 /Applications/Steam.app || true
-        head "$steam/compatibilitytools.d/"*/build || true
-        ls -l "$support/bridgeplay/runners/"*/CrossOver/lib{,/external,/notproton-backends,/wine/*-unix/wine} || true
+        cat "$support/bridgeplay/tools" || true
         picture "gave-up"
         exit 1
     fi

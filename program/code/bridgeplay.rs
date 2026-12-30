@@ -36,8 +36,6 @@ const GRAPHICS_URL: &str = "https://github.com/raymondchins/Bridgeplay/releases/
 const BRIDGEPLAY_PUBLIC_KEY: &str = "KrO6vVqAJozBSnfrLuyhBU/Kfhg8klI8ftl7CQ2sV98=";
 const D3DMETAL: &str = "external/D3DMetal.framework";
 
-const TOOL_PREFIX: &str = "bridgeplay-proton-";
-
 // ---- Checking what's set up ----
 
 pub fn bridgeplay_is_set_up(paths: &Paths) -> bool {
@@ -84,24 +82,13 @@ pub fn unusable_tool(paths: &Paths) -> Option<String> {
     (!is_default && tool_problem(paths, &tool).is_some()).then_some(tool)
 }
 
-/// Checks that the tool is in Steam, and that its copy of Wine is there and can
-/// reach Apple's graphics. These checks follow links, so they fail if the
+/// Checks that Bridgeplay has the tool, and that its copy of Wine is there and
+/// can reach Apple's graphics. These checks follow links, so they fail if the
 /// graphics have moved.
 fn tool_problem(paths: &Paths, tool: &str) -> Option<String> {
-    if !tool.starts_with(TOOL_PREFIX) {
-        return Some(format!(
-            "the compatibility tool \"{tool}\" isn't Bridgeplay's"
-        ));
-    }
-    let steam_tool = paths.steam_dir.join("compatibilitytools.d").join(tool);
-    // Says which copy of Wine the tool uses. It doesn't always match the
-    // tool's name. Bridgeplay refuses to start games if this is missing.
-    let build = fs::read_to_string(steam_tool.join("build")).unwrap_or_default();
-    let build = build.lines().next().unwrap_or_default().trim();
-    let is_name = |c: char| c.is_ascii_alphanumeric() || ".-".contains(c);
-    if build.is_empty() || !build.chars().all(is_name) {
-        return Some(format!("\"{tool}\" doesn't say which Wine it uses"));
-    }
+    let Some(build) = wine_build(paths, tool) else {
+        return Some(format!("Bridgeplay doesn't have the tool \"{tool}\""));
+    };
     let wine = paths
         .bridgeplay_data
         .join(format!("runners/crossover-{build}/CrossOver/lib"));
@@ -113,7 +100,6 @@ fn tool_problem(paths: &Paths, tool: &str) -> Option<String> {
         return Some(format!("Wine is missing from {}", wine.display()));
     }
     let missing = [
-        steam_tool.join("run"),
         wine.join("notproton-backends/d3dmetal.enabled"),
         wine.join("external/D3DMetal.framework"),
         wine.join("external/libd3dshared.dylib"),
@@ -122,6 +108,20 @@ fn tool_problem(paths: &Paths, tool: &str) -> Option<String> {
     .into_iter()
     .find(|path| !path.exists());
     missing.map(|path| format!("{} is missing", path.display()))
+}
+
+/// Which copy of Wine a tool uses, from Bridgeplay's list of its tools. This
+/// doesn't always match the tool's name. Each time Steam opens, Bridgeplay adds
+/// the listed tools to Steam's own folder, so after the first setup they aren't
+/// there yet.
+fn wine_build(paths: &Paths, tool: &str) -> Option<String> {
+    let list = fs::read_to_string(paths.bridgeplay_data.join("tools")).ok()?;
+    let build = list.lines().find_map(|line| {
+        let mut parts = line.split('\t');
+        (parts.next() == Some(tool)).then(|| parts.next())?
+    })?;
+    let is_name = |c: char| c.is_ascii_alphanumeric() || ".-".contains(c);
+    (!build.is_empty() && build.chars().all(is_name)).then(|| build.to_owned())
 }
 
 // ---- Downloading ----

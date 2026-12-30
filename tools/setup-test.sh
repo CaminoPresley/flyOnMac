@@ -16,7 +16,9 @@ if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
 fi
 
 RUFFLE="https://github.com/ruffle-rs/ruffle/releases/download/nightly-2026-12-29/ruffle-nightly-2026_12_29-windows-x86_64.zip"
-MOVIE="https://raw.githubusercontent.com/ruffle-rs/ruffle/nightly-2026-12-29/tests/tests/swfs/visual/blend_modes/add/test.swf"
+# One of Ruffle's own tests, which comes with a picture of how it should look.
+MOVIE="https://raw.githubusercontent.com/ruffle-rs/ruffle/nightly-2026-12-29/tests/tests/swfs/visual/blend_modes/add"
+project="$PWD"
 support="$HOME/Library/Application Support"
 steam="$support/Steam"
 results="$PWD/tools/results"
@@ -41,7 +43,8 @@ wait_for() {
 echo "== Installing Steam"
 curl -fsSL -o "$work/steam.dmg" "https://cdn.akamai.steamstatic.com/client/installer/steam.dmg" &
 curl -fsSL -o "$work/ruffle.zip" "$RUFFLE" &
-curl -fsSL -o "$work/test.swf" "$MOVIE" &
+curl -fsSL -o "$work/test.swf" "$MOVIE/test.swf" &
+curl -fsSL -o "$work/expected.png" "$MOVIE/output.expected.png" &
 wait
 hdiutil attach -nobrowse -readonly -mountpoint "$work/steam" "$work/steam.dmg" \
     < <(yes 2> /dev/null) > /dev/null
@@ -137,6 +140,7 @@ cat "$results/setup.txt"
 echo "== After setup"
 "$fly" --check | tee "$results/after.txt"
 grep -qx "Bridgeplay ready: yes" "$results/after.txt"
+grep -qx "Graphics setting added: yes" "$results/after.txt"
 grep -qx "Game installed: yes, build 1" "$results/after.txt"
 
 echo "== Starting the stand-in with Bridgeplay's script"
@@ -163,6 +167,14 @@ wait_for 180 logged "Using graphics API vulkan" || status=1
 # It has to keep running, not crash as soon as it draws.
 sleep 15
 picture "3-game"
+# The logs look the same when the window is blank, so check what it shows. Wine
+# opens it in the top left corner. A blank window's difference is about 50.
+difference="$(swift "$project/tools/compare.swift" "$results/3-game.png" "$work/expected.png" 4 63)"
+echo "Difference from the expected picture: $difference"
+if [ "$difference" -gt 5 ]; then
+    echo "The stand-in isn't drawn correctly." >&2
+    status=1
+fi
 if ! pgrep -f "Learn to Fly 3.exe --graphics" > /dev/null; then
     echo "The stand-in closed by itself." >&2
     status=1

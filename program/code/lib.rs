@@ -182,6 +182,7 @@ struct Needs {
     bridgeplay: bool,
     /// Steam is set to act like it's on Windows, which Bridgeplay doesn't support.
     windows_setting: bool,
+    graphics_setting: bool,
     game: bool,
 }
 
@@ -223,9 +224,10 @@ pub fn install(
     let needs = Needs {
         bridgeplay: !bridgeplay_is_set_up(paths),
         windows_setting,
+        graphics_setting: !has_graphics_setting(paths)?,
         game: find_game(&paths.steam_dir).is_err(),
     };
-    if !needs.bridgeplay && !needs.windows_setting && !needs.game {
+    if !(needs.bridgeplay || needs.windows_setting || needs.graphics_setting || needs.game) {
         paths.show("      Everything is already set up");
         return Ok(());
     }
@@ -235,6 +237,10 @@ pub fn install(
         prepare_steam(paths, &needs)?;
     } else {
         paths.show("[2/3] Bridgeplay is already set up");
+    }
+    if needs.graphics_setting {
+        add_graphics_setting(paths)?;
+        paths.show("      Added the game's graphics setting");
     }
 
     // Check again, because closing Steam can change this.
@@ -335,6 +341,14 @@ fn changes(paths: &Paths, needs: &Needs) -> String {
                 .into(),
         );
     }
+    if needs.graphics_setting {
+        changes.push(
+            "\
+- Add a graphics setting to Bridgeplay, only for Learn to Fly 3. Without it,
+  the game can be blank."
+                .into(),
+        );
+    }
     if needs.game {
         changes.push(
             "\
@@ -401,6 +415,10 @@ pub fn status(paths: &Paths) -> String {
         (
             "Bridgeplay ready",
             bridgeplay_problem(paths).map_or("yes".into(), |problem| format!("no, {problem}")),
+        ),
+        (
+            "Graphics setting added",
+            has_graphics_setting(paths).map_or_else(first_line, |added| yes_or(added, "no")),
         ),
         (
             "Game installed",

@@ -61,7 +61,8 @@ If you installed by clicking, run the program inside the app instead, such as
 - **The game isn't in your library:** press **Play Game** on its
   [store page](https://store.steampowered.com/app/589870/Learn_to_Fly_3/) while
   you're signed in.
-- **The game opens but looks wrong or crashes:** it normally uses Vulkan. In
+- **The game opens but is blank, looks wrong or crashes:** first run setup again if
+  `--check` says the graphics setting isn't added. The game normally uses Vulkan. In
   Steam, open the game's **Properties** and add one of these to its launch
   options: `--dx12`, `--dx11`, or `--air` for the older version of the game.
 
@@ -76,7 +77,6 @@ with what `--check` shows.
   Subscriber Agreement.
 - It's [unclear](https://github.com/raymondchins/Bridgeplay/blob/v0.7.74/docs/GPTK-LICENSE.md)
   whether Apple's Game Porting Toolkit license covers playing games.
-
 - Bridgeplay's Wine becomes the default for every Windows game in Steam without its
   own compatibility tool.
 - macOS may ask you to allow Steam's Accessibility and Input Monitoring
@@ -87,7 +87,7 @@ with what `--check` shows.
 | | |
 |---|---|
 | Setup with the real Steam and Bridgeplay | Yes, on a virtual Mac with every change |
-| Ruffle, the player the game is built on, with Vulkan | Yes, on the same virtual Mac |
+| Ruffle, the player the game is built on, drawing a test movie with Vulkan | Yes, on the same virtual Mac |
 | Downloading the game from Steam | Not yet, because it needs a Steam account |
 | The game itself, with its saves and achievements | Not yet |
 
@@ -101,6 +101,10 @@ need a [free macOS update](https://support.apple.com/122867).
 Downloads, logs and backups are in `~/flyOnMac/program` (or `program/` if you
 built it yourself). Bridgeplay also uses
 `~/Library/Application Support/bridgeplay` and a few other fixed places.
+
+Setup also adds one graphics setting, only for this game, to
+`~/Library/Application Support/bridgeplay/gamefixes/589870.conf`. On the virtual
+Macs used for testing, Ruffle draws only its background without it.
 
 Some guides set Steam to act like it's on Windows, to download Windows games.
 Bridgeplay doesn't work with that setting. If it's on, setup copies the game, if

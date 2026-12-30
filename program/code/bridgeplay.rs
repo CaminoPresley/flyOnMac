@@ -12,7 +12,7 @@ use ct_codecs::{Base64, Decoder};
 use ed25519_compact::{PublicKey, Signature};
 
 use crate::steam::{GAME_ID, chosen_tool};
-use crate::{Paths, Result, failed, read_file, run};
+use crate::{Paths, Result, failed, read_file, run, write_file};
 
 // To change the Bridgeplay version, update all three. Check that the new
 // version still sets up a Mac that has never opened Bridgeplay's window:
@@ -122,6 +122,45 @@ fn wine_build(paths: &Paths, tool: &str) -> Option<String> {
     })?;
     let is_name = |c: char| c.is_ascii_alphanumeric() || ".-".contains(c);
     (!build.is_empty() && build.chars().all(is_name)).then(|| build.to_owned())
+}
+
+// ---- This game's graphics setting ----
+
+/// Without this, the player that the game is built on can draw its background
+/// but none of its shapes. This stops MoltenVK, which runs the game's Vulkan
+/// graphics on Macs, from placing images in shared blocks of memory. That
+/// happened every time on virtual Macs. It hasn't been tried on others.
+const GRAPHICS_SETTING: &str = "MVK_CONFIG_USE_MTLHEAP";
+
+/// The user's own Bridgeplay settings for this game. Bridgeplay reads this each
+/// time the game starts, and never changes it by itself.
+fn game_settings(paths: &Paths) -> PathBuf {
+    let folder = paths.bridgeplay_data.join("gamefixes");
+    folder.join(format!("{GAME_ID}.conf"))
+}
+
+/// Whether that setting is there. Any value counts, in case the user changed it.
+pub fn has_graphics_setting(paths: &Paths) -> Result<bool> {
+    let text = read_file(&game_settings(paths))?.unwrap_or_default();
+    let mut keys = text.lines().filter_map(|line| line.split_once('='));
+    Ok(keys.any(|(key, _)| key.trim() == GRAPHICS_SETTING))
+}
+
+/// Adds the setting, and keeps everything else in the file. Steam can be open.
+pub fn add_graphics_setting(paths: &Paths) -> Result<()> {
+    if has_graphics_setting(paths)? {
+        return Ok(());
+    }
+    let path = game_settings(paths);
+    let mut text = read_file(&path)?.unwrap_or_default();
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text += "# Added by flyOnMac. Without this, the game can be blank.\n";
+    text += &format!("{GRAPHICS_SETTING}=0\n");
+    fs::create_dir_all(paths.bridgeplay_data.join("gamefixes"))
+        .and_then(|()| write_file(&path, &text))
+        .map_err(|error| failed("save", &path, error))
 }
 
 // ---- Downloading ----

@@ -122,6 +122,7 @@ impl FakeMac {
         write(&contents.join("MacOS/steam_osx"), "");
         self.install_tool(TOOL);
         self.set_tools(&[("0", TOOL)]);
+        write(&self.game_settings(), "MVK_CONFIG_USE_MTLHEAP=0\n");
     }
 
     /// Sets the library that Steam loads when it opens.
@@ -141,6 +142,11 @@ impl FakeMac {
         let list = fs::read_to_string(self.tool_list()).unwrap_or_default();
         let line = format!("{tool}\t{}\trosetta\tWineCX (D3DMetal)\n", build_of(tool));
         write(&self.tool_list(), &(list + &line));
+    }
+
+    /// Bridgeplay's settings for this game.
+    fn game_settings(&self) -> PathBuf {
+        self.paths.bridgeplay_data.join("gamefixes/589870.conf")
     }
 
     /// Bridgeplay's list of its tools.
@@ -1145,6 +1151,44 @@ fn installs_the_game_without_closing_steam_if_bridgeplay_works() {
 }
 
 #[test]
+fn adds_the_graphics_setting_without_closing_steam() {
+    let mac = FakeMac::new();
+    add_game(mac.steam());
+    mac.set_up_bridgeplay();
+    mac.turn_on("steam-is-open");
+    let ours = "# Added by flyOnMac. Without this, the game can be blank.\n\
+                MVK_CONFIG_USE_MTLHEAP=0\n";
+    for (before, after) in [
+        (None, ours.to_owned()),
+        (Some(""), ours.to_owned()),
+        (Some("RETINA=1"), format!("RETINA=1\n{ours}")),
+        (
+            Some("# MVK_CONFIG_USE_MTLHEAP=0\n"),
+            format!("# MVK_CONFIG_USE_MTLHEAP=0\n{ours}"),
+        ),
+    ] {
+        fs::remove_file(mac.game_settings()).unwrap();
+        if let Some(before) = before {
+            write(&mac.game_settings(), before);
+        }
+        let mut asked = String::new();
+        install(&mac.paths, &WAITS, |changes| {
+            asked = changes.into();
+            Ok(())
+        })
+        .unwrap();
+        assert!(asked.starts_with("- Add a graphics setting"), "{asked}");
+        assert_eq!(fs::read_to_string(mac.game_settings()).unwrap(), after);
+        install(&mac.paths, &WAITS, approval_is_not_needed).unwrap();
+    }
+
+    // If the user chose another value, that's kept.
+    write(&mac.game_settings(), " MVK_CONFIG_USE_MTLHEAP=1\n");
+    install(&mac.paths, &WAITS, approval_is_not_needed).unwrap();
+    assert_eq!(mac.opened(), "");
+}
+
+#[test]
 fn can_repair_bridgeplay_after_a_steam_update() {
     let mac = FakeMac::new();
     add_game(mac.steam());
@@ -1207,6 +1251,7 @@ fn shows_the_status_without_changing_anything() {
         "Steam can go online: no, it's in Offline Mode",
         "Steam acts like a Mac: no",
         "Bridgeplay ready: no, Bridgeplay isn't in the Steam app",
+        "Graphics setting added: no",
         "Game installed: Learn to Fly 3 isn't installed",
     ] {
         assert!(before.contains(expected), "{before}");
@@ -1217,7 +1262,7 @@ fn shows_the_status_without_changing_anything() {
     add_game(mac.steam());
     mac.set_up_bridgeplay();
     let after = status(&mac.paths);
-    assert_eq!(after.matches(": yes").count(), 6, "{after}");
+    assert_eq!(after.matches(": yes").count(), 7, "{after}");
     assert!(after.ends_with("Game installed: yes, build 27766527"));
     assert_eq!(mac.opened(), "");
     assert!(!mac.paths.program_dir.join(".lock").exists());

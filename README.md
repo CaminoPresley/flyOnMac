@@ -114,12 +114,14 @@ chosen a value for one, it's kept. We measured both with Ruffle, the player the
 game is built on, on an M5 Pro with a 120 Hz display:
 
 - `RETINA=1` draws at the display's full resolution. The average frame rate and CPU
-  use stayed the same. To turn it off, change it to `0`.
+  use stayed the same. We didn't measure graphics use, which may be higher. To turn
+  it off, change it to `RETINA=0`, or add that line if it isn't there. Anything set
+  in the game's launch options in Steam is used instead.
 - `MVK_CONFIG_USE_MTLHEAP=0` fixes shapes that aren't drawn on virtual Macs. The M5
   Pro drew the same picture at the same speed with and without it.
 
-The game itself is made to run at 65 frames per second, so no setting makes it run
-faster than that.
+These don't make the game faster. Its file asks for 65 frames per second, however
+fast the Mac is.
 
 Some guides set Steam to act like it's on Windows, to download Windows games.
 Bridgeplay doesn't work with that setting. If it's on, setup copies the game, if

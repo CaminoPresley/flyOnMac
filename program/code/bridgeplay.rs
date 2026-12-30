@@ -91,10 +91,6 @@ fn tool_problem(paths: &Paths, tool: &str) -> Option<String> {
     let Some((build, flavor)) = listed_tool(paths, tool) else {
         return Some(format!("Bridgeplay doesn't have the tool \"{tool}\""));
     };
-    let script = paths.steam_dir.join("compatibilitytools.d").join(tool);
-    if !script.join("run").is_file() {
-        return Some(format!("\"{tool}\" is missing from Steam"));
-    }
     let wine = paths
         .bridgeplay_data
         .join(format!("runners/crossover-{build}/CrossOver"));
@@ -133,9 +129,9 @@ fn is_program(path: &Path) -> bool {
 }
 
 /// Which copy of Wine a tool uses, and its kind, from Bridgeplay's list of its
-/// tools. The copy doesn't always match the tool's name. Steam's own folder can't
-/// say, because Bridgeplay only finishes adding a new tool there when Steam opens.
-/// Like Bridgeplay, this skips lines that aren't complete.
+/// tools. The copy doesn't always match the tool's name. This doesn't check Steam's
+/// own folder, because Bridgeplay adds the listed tools there, or repairs them,
+/// each time Steam opens. Like Bridgeplay, this skips lines that aren't complete.
 fn listed_tool(paths: &Paths, tool: &str) -> Option<(String, String)> {
     let list = fs::read_to_string(paths.bridgeplay_data.join("tools")).ok()?;
     let is_name = |text: &str| {
@@ -186,20 +182,21 @@ fn game_settings(paths: &Paths) -> PathBuf {
 }
 
 /// The settings that the user doesn't have, for this game or for every game.
-/// Any value counts, in case the user chose it.
+/// Any value that Bridgeplay accepts counts, in case the user chose it.
 fn missing_settings(paths: &Paths) -> Result<Vec<(&'static str, &'static str, &'static str)>> {
     let every_game = paths.bridgeplay_data.join("gamefixes/default.conf");
-    let mut names = Vec::new();
+    let mut missing = GRAPHICS_SETTINGS.to_vec();
     for path in [game_settings(paths), every_game] {
         let text = read_file(&path)?.unwrap_or_default();
-        let settings = text.lines().filter_map(|line| line.trim().split_once('='));
-        names.extend(settings.map(|(name, _)| {
-            // Bridgeplay accepts its own settings with this in front, too.
-            name.strip_prefix("BRIDGEPLAY_").unwrap_or(name).to_owned()
-        }));
+        for (name, value) in text.lines().filter_map(|line| line.trim().split_once('=')) {
+            let name = match (name, value) {
+                ("RETINA" | "BRIDGEPLAY_RETINA", "0" | "1") => "RETINA",
+                ("RETINA", _) => continue,
+                _ => name,
+            };
+            missing.retain(|(setting, ..)| *setting != name);
+        }
     }
-    let mut missing = GRAPHICS_SETTINGS.to_vec();
-    missing.retain(|(name, ..)| !names.iter().any(|added| added == name));
     Ok(missing)
 }
 

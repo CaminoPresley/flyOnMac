@@ -144,7 +144,6 @@ impl FakeMac {
         for file in self.tool_files(tool) {
             write_script(&file, "");
         }
-        write_script(&self.steam_script(tool), "");
         let list = fs::read_to_string(self.tool_list()).unwrap_or_default();
         let line = format!("{tool}\t{}\trosetta\tWineCX (D3DMetal)\n", build_of(tool));
         write(&self.tool_list(), &(list + &line));
@@ -153,13 +152,6 @@ impl FakeMac {
     /// Bridgeplay's settings for this game.
     fn game_settings(&self) -> PathBuf {
         self.paths.bridgeplay_data.join("gamefixes/589870.conf")
-    }
-
-    /// Bridgeplay's setup adds this too. The rest of the tool's folder only
-    /// comes when Steam opens.
-    fn steam_script(&self, tool: &str) -> PathBuf {
-        let tools = self.steam().join("compatibilitytools.d");
-        tools.join(tool).join("run")
     }
 
     /// Bridgeplay's list of its tools.
@@ -637,7 +629,7 @@ fn bridgeplay_needs_every_part_to_be_set_up() {
     mac.set_up_bridgeplay();
     assert!(bridgeplay_is_set_up(&mac.paths));
 
-    let others = [mac.dylib(), mac.tool_list(), mac.steam_script(TOOL)];
+    let others = [mac.dylib(), mac.tool_list()];
     for file in mac.tool_files(TOOL).iter().chain(&others) {
         // The framework is a folder, so remove all of it.
         if file.ends_with("D3DMetal") {
@@ -1238,7 +1230,11 @@ fn adds_the_graphics_settings_without_closing_steam() {
             Some("BRIDGEPLAY_RETINA=0\n"),
             format!("BRIDGEPLAY_RETINA=0\n{heap}"),
         ),
-        // Bridgeplay doesn't accept a space there, or read comments.
+        // Bridgeplay doesn't accept these.
+        (
+            Some("RETINA=true\nBRIDGEPLAY_MVK_CONFIG_USE_MTLHEAP=0\n"),
+            format!("RETINA=true\nBRIDGEPLAY_MVK_CONFIG_USE_MTLHEAP=0\n{heap}{retina}"),
+        ),
         (
             Some("RETINA =0\n# MVK_CONFIG_USE_MTLHEAP=0\n"),
             format!("RETINA =0\n# MVK_CONFIG_USE_MTLHEAP=0\n{heap}{retina}"),
